@@ -18,6 +18,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_writer(std::io::stderr)
         .init();
 
+    aditus::load_knobs_file();
     let paths = AditusPaths::from_env();
     if let Some(parent) = paths.db.parent() {
         let _ = std::fs::create_dir_all(parent);
