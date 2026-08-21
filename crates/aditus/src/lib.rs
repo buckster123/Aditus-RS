@@ -5,32 +5,42 @@
 //! `docs/CHARTER.md`.
 
 mod catalog;
+mod config;
 mod error;
 mod git_clone;
 mod http_mcp;
 mod ingest;
+mod jobs;
 mod openapi;
+pub mod ops;
 mod origin;
 mod pin;
+mod proxy;
 mod sanitize;
 mod scan_a;
 mod scan_b;
+pub mod secrets;
 mod skill;
 mod slug;
 mod ssrf;
 mod state;
 mod types;
 
-pub use catalog::{AddOpts, AddResult, Catalog, Entry, ScanJob, ScanRow};
+pub use catalog::{
+    AddOpts, AddResult, Catalog, Entry, ListFilter, PinRow, ScanJob, ScanRow, ScanSnapshot,
+};
+pub use config::{confine_path, ssrf_policy, AditusPaths};
 pub use error::{AditusError, ErrorCode};
 pub use git_clone::{clone_shallow, ingest_git, ClonePins};
 pub use http_mcp::{HttpMcpClient, PROTOCOL_TRY};
 pub use ingest::IngestCaps;
+pub use jobs::{is_terminal, pump_once, pump_until_idle, pump_until_terminal, PumpCtx};
 pub use openapi::{
     build_url, first_usable_server, import_spec, writes_gate, OpenApiImport, OpenApiOp, SpecDialect,
 };
-pub use origin::{canonicalize_origin, origin_is_file};
+pub use origin::{canonicalize_origin, infer_kind, origin_is_file};
 pub use pin::{sha256_hex_bytes, spec_sha256, tools_list_hash, ToolPin};
+pub use proxy::{call_preflight, strip_secret_args};
 pub use sanitize::{
     sanitize_param_desc, sanitize_text, sanitize_tool_name, Sanitized, PARAM_DESC_CAP,
     SANITIZER_VERSION,

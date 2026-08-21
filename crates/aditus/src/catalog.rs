@@ -92,6 +92,37 @@ pub struct ScanRow<'a> {
     pub report_json: &'a str,
 }
 
+#[derive(Debug, Clone)]
+pub struct ScanSnapshot {
+    pub scan_mode: ScanMode,
+    pub sidecar: String,
+    pub llm_used: bool,
+    pub safe_to_install: Option<bool>,
+    pub recommendation: Recommendation,
+    pub report_json: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct PinRow {
+    pub origin_url: String,
+    pub tools_list_hash: Option<String>,
+    pub spec_sha256: Option<String>,
+    pub git_sha: Option<String>,
+    pub tree_sha256: Option<String>,
+    pub server_url: Option<String>,
+    pub negotiated_mcp: Option<String>,
+    pub pinned_at: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ListFilter {
+    pub kind: Option<ArtifactKind>,
+    pub trust: Option<TrustState>,
+    pub enabled: Option<bool>,
+    pub frozen: Option<bool>,
+    pub limit: i64,
+}
+
 pub struct Catalog {
     conn: Connection,
 }
@@ -396,6 +427,296 @@ impl Catalog {
             params![entry_id, origin, git_sha, tree_sha256, ts],
         )?;
         Ok(())
+    }
+
+    pub fn resolve(&self, id_or_slug: &str) -> Result<Entry, AditusError> {
+        if let Ok(e) = self.get(id_or_slug) {
+            return Ok(e);
+        }
+        self.get_by_slug(id_or_slug)
+    }
+
+    pub fn list_live(&self) -> Result<Vec<Entry>, AditusError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT * FROM entries WHERE trust != 'revoked' ORDER BY updated_at DESC")?;
+        let rows = stmt.query_map([], map_entry)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn list(&self, f: &ListFilter) -> Result<Vec<Entry>, AditusError> {
+        let mut out = self.list_live()?;
+        if let Some(k) = f.kind {
+            out.retain(|e| e.kind == k);
+        }
+        if let Some(t) = f.trust {
+            out.retain(|e| e.trust == t);
+        }
+        if let Some(en) = f.enabled {
+            out.retain(|e| e.enabled == en);
+        }
+        if let Some(fr) = f.frozen {
+            out.retain(|e| e.frozen == fr);
+        }
+        let lim = if f.limit <= 0 { 50 } else { f.limit as usize };
+        out.truncate(lim.min(200));
+        Ok(out)
+    }
+
+    pub fn latest_scan(&self, entry_id: &str) -> Result<Option<ScanSnapshot>, AditusError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT scan_mode, sidecar, llm_used, safe_to_install, recommendation, report_json
+                 FROM scans WHERE entry_id = ?1 ORDER BY created_at DESC LIMIT 1",
+                params![entry_id],
+                |r| {
+                    let mode: String = r.get(0)?;
+                    let rec: String = r.get(4)?;
+                    let safe: Option<i32> = r.get(3)?;
+                    Ok(ScanSnapshot {
+                        scan_mode: mode.parse().unwrap_or(ScanMode::RustStatic),
+                        sidecar: r.get(1)?,
+                        llm_used: r.get::<_, i32>(2)? != 0,
+                        safe_to_install: safe.map(|i| i != 0),
+                        recommendation: rec.parse().unwrap_or(Recommendation::Incomplete),
+                        report_json: r.get(5)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    pub fn get_pins(&self, entry_id: &str) -> Result<Option<PinRow>, AditusError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT origin_url, tools_list_hash, spec_sha256, git_sha, tree_sha256,
+                        server_url, negotiated_mcp, pinned_at
+                 FROM pins WHERE entry_id = ?1",
+                params![entry_id],
+                |r| {
+                    Ok(PinRow {
+                        origin_url: r.get(0)?,
+                        tools_list_hash: r.get(1)?,
+                        spec_sha256: r.get(2)?,
+                        git_sha: r.get(3)?,
+                        tree_sha256: r.get(4)?,
+                        server_url: r.get(5)?,
+                        negotiated_mcp: r.get(6)?,
+                        pinned_at: r.get(7)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    pub fn set_mcp_pins(
+        &mut self,
+        entry_id: &str,
+        tools_list_hash: &str,
+        negotiated: &str,
+    ) -> Result<(), AditusError> {
+        let ts = now_rfc3339();
+        let origin: String = self
+            .conn
+            .query_row(
+                "SELECT origin_url FROM entries WHERE id = ?1",
+                params![entry_id],
+                |r| r.get(0),
+            )
+            .map_err(|_| AditusError::new(ErrorCode::NotFound, format!("no entry {entry_id}")))?;
+        self.conn.execute(
+            "INSERT INTO pins (entry_id, origin_url, tools_list_hash, negotiated_mcp, pinned_at)
+             VALUES (?1,?2,?3,?4,?5)
+             ON CONFLICT(entry_id) DO UPDATE SET
+               tools_list_hash = excluded.tools_list_hash,
+               negotiated_mcp = excluded.negotiated_mcp,
+               pinned_at = excluded.pinned_at",
+            params![entry_id, origin, tools_list_hash, negotiated, ts],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_openapi_pins(
+        &mut self,
+        entry_id: &str,
+        spec_sha256: &str,
+        server_url: Option<&str>,
+    ) -> Result<(), AditusError> {
+        let ts = now_rfc3339();
+        let origin: String = self
+            .conn
+            .query_row(
+                "SELECT origin_url FROM entries WHERE id = ?1",
+                params![entry_id],
+                |r| r.get(0),
+            )
+            .map_err(|_| AditusError::new(ErrorCode::NotFound, format!("no entry {entry_id}")))?;
+        self.conn.execute(
+            "INSERT INTO pins (entry_id, origin_url, spec_sha256, server_url, pinned_at)
+             VALUES (?1,?2,?3,?4,?5)
+             ON CONFLICT(entry_id) DO UPDATE SET
+               spec_sha256 = excluded.spec_sha256,
+               server_url = excluded.server_url,
+               pinned_at = excluded.pinned_at",
+            params![entry_id, origin, spec_sha256, server_url, ts],
+        )?;
+        Ok(())
+    }
+
+    pub fn replace_tools(
+        &mut self,
+        entry_id: &str,
+        tools: &[(String, String, String)],
+    ) -> Result<(), AditusError> {
+        self.conn.execute(
+            "DELETE FROM tools_cached WHERE entry_id = ?1",
+            params![entry_id],
+        )?;
+        for (name, raw, san) in tools {
+            self.conn.execute(
+                "INSERT INTO tools_cached (entry_id, tool_name, raw_json, sanitized_json)
+                 VALUES (?1,?2,?3,?4)",
+                params![entry_id, name, raw, san],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn list_tools_sanitized(&self, entry_id: &str) -> Result<Vec<String>, AditusError> {
+        let mut stmt = self.conn.prepare(
+            "SELECT sanitized_json FROM tools_cached WHERE entry_id = ?1 ORDER BY tool_name",
+        )?;
+        let rows = stmt.query_map(params![entry_id], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn replace_ops(
+        &mut self,
+        entry_id: &str,
+        ops: &[crate::openapi::OpenApiOp],
+    ) -> Result<(), AditusError> {
+        self.conn.execute(
+            "DELETE FROM openapi_ops WHERE entry_id = ?1",
+            params![entry_id],
+        )?;
+        for op in ops {
+            self.conn.execute(
+                "INSERT INTO openapi_ops (entry_id, tool_name, operation_id, method, path, mutating)
+                 VALUES (?1,?2,?3,?4,?5,?6)",
+                params![
+                    entry_id,
+                    op.tool_name,
+                    op.operation_id,
+                    op.method,
+                    op.path,
+                    op.mutating as i32
+                ],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn get_op(
+        &self,
+        entry_id: &str,
+        tool_name: &str,
+    ) -> Result<Option<crate::openapi::OpenApiOp>, AditusError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT tool_name, operation_id, method, path, mutating
+                 FROM openapi_ops WHERE entry_id = ?1 AND tool_name = ?2",
+                params![entry_id, tool_name],
+                |r| {
+                    Ok(crate::openapi::OpenApiOp {
+                        tool_name: r.get(0)?,
+                        operation_id: r.get(1)?,
+                        method: r.get(2)?,
+                        path: r.get(3)?,
+                        mutating: r.get::<_, i32>(4)? != 0,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    pub fn replace_servers(
+        &mut self,
+        entry_id: &str,
+        servers: &[crate::openapi::OpenApiServer],
+    ) -> Result<(), AditusError> {
+        self.conn.execute(
+            "DELETE FROM openapi_servers WHERE entry_id = ?1",
+            params![entry_id],
+        )?;
+        for s in servers {
+            self.conn.execute(
+                "INSERT INTO openapi_servers (entry_id, url, refused, reason)
+                 VALUES (?1,?2,?3,?4)",
+                params![entry_id, s.url, s.refused as i32, s.reason],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn set_auth(
+        &mut self,
+        entry_id: &str,
+        scheme: AuthScheme,
+        configured: bool,
+    ) -> Result<(), AditusError> {
+        let ts = now_rfc3339();
+        self.conn.execute(
+            "UPDATE entries SET auth_scheme = ?1, auth_configured = ?2, secret_id = ?3, updated_at = ?4
+             WHERE id = ?5",
+            params![
+                scheme.as_str(),
+                configured as i32,
+                if configured { Some(entry_id) } else { None },
+                ts,
+                entry_id
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn patch_flags(
+        &mut self,
+        entry_id: &str,
+        allow_http: Option<bool>,
+        allow_private: Option<bool>,
+    ) -> Result<Entry, AditusError> {
+        let e = self.get(entry_id)?;
+        let http = allow_http.unwrap_or(e.allow_http);
+        let priv_ = allow_private.unwrap_or(e.allow_private);
+        let ts = now_rfc3339();
+        self.conn.execute(
+            "UPDATE entries SET allow_http = ?1, allow_private = ?2, updated_at = ?3 WHERE id = ?4",
+            params![http as i32, priv_ as i32, ts, entry_id],
+        )?;
+        self.get(entry_id)
+    }
+
+    pub fn write_audit(
+        &mut self,
+        face: Face,
+        action: &str,
+        entry_id: Option<&str>,
+        ok: bool,
+        code: Option<&str>,
+        detail: Option<&str>,
+    ) -> Result<(), AditusError> {
+        self.audit(face, action, entry_id, ok, code, detail)
     }
 
     pub fn add_artifact(
