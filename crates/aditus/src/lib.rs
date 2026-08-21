@@ -6,6 +6,7 @@
 
 mod catalog;
 mod error;
+mod http_mcp;
 mod ingest;
 mod origin;
 mod pin;
@@ -18,6 +19,7 @@ mod types;
 
 pub use catalog::{AddOpts, AddResult, Catalog, Entry, ScanJob};
 pub use error::{AditusError, ErrorCode};
+pub use http_mcp::{HttpMcpClient, PROTOCOL_TRY};
 pub use ingest::IngestCaps;
 pub use origin::{canonicalize_origin, origin_is_file};
 pub use pin::{sha256_hex_bytes, spec_sha256, tools_list_hash, ToolPin};

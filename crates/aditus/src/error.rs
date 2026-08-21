@@ -23,6 +23,7 @@ pub enum ErrorCode {
     KindIsSkill,
     IdempotentRefreshBlocked,
     IngestLimit,
+    Upstream,
     Db,
 }
 
@@ -47,6 +48,7 @@ impl ErrorCode {
             Self::KindIsSkill => "kind_is_skill",
             Self::IdempotentRefreshBlocked => "already_enabled",
             Self::IngestLimit => "ingest_limit",
+            Self::Upstream => "upstream",
             Self::Db => "db",
         }
     }
