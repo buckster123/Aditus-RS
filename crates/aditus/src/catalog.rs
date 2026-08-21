@@ -83,6 +83,15 @@ pub struct AddResult {
     pub ingest: &'static str,
 }
 
+pub struct ScanRow<'a> {
+    pub mode: ScanMode,
+    pub sidecar: &'a str,
+    pub rec: Recommendation,
+    pub safe: Option<bool>,
+    pub llm_used: bool,
+    pub report_json: &'a str,
+}
+
 pub struct Catalog {
     conn: Connection,
 }
@@ -316,32 +325,98 @@ impl Catalog {
         Ok(())
     }
 
-    pub fn record_scan(
-        &mut self,
-        entry_id: &str,
-        mode: ScanMode,
-        sidecar: &str,
-        rec: Recommendation,
-        safe: Option<bool>,
-        report_json: &str,
-    ) -> Result<(), AditusError> {
+    pub fn record_scan(&mut self, entry_id: &str, row: ScanRow<'_>) -> Result<(), AditusError> {
         let id = new_id();
         let ts = now_rfc3339();
-        let safe_i: Option<i32> = safe.map(i32::from);
+        let safe_i: Option<i32> = row.safe.map(i32::from);
         self.conn.execute(
             "INSERT INTO scans (
                 id, entry_id, scan_mode, sidecar, llm_used, safe_to_install,
                 recommendation, score, sanitizer_version, report_json, created_at
-            ) VALUES (?1,?2,?3,?4,0,?5,?6,NULL,1,?7,?8)",
+            ) VALUES (?1,?2,?3,?4,?5,?6,?7,NULL,1,?8,?9)",
             params![
                 id,
                 entry_id,
-                mode.as_str(),
-                sidecar,
+                row.mode.as_str(),
+                row.sidecar,
+                row.llm_used as i32,
                 safe_i,
-                rec.as_str(),
-                report_json,
+                row.rec.as_str(),
+                row.report_json,
                 ts
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_skill_meta(
+        &mut self,
+        entry_id: &str,
+        title: &str,
+        description: &str,
+        git_ref: Option<&str>,
+    ) -> Result<(), AditusError> {
+        let ts = now_rfc3339();
+        let n = self.conn.execute(
+            "UPDATE entries SET title = ?1, description_sanitized = ?2, git_ref = ?3, updated_at = ?4
+             WHERE id = ?5",
+            params![title, description, git_ref, ts, entry_id],
+        )?;
+        if n == 0 {
+            return Err(AditusError::new(
+                ErrorCode::NotFound,
+                format!("no entry {entry_id}"),
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn set_skill_pins(
+        &mut self,
+        entry_id: &str,
+        git_sha: Option<&str>,
+        tree_sha256: &str,
+    ) -> Result<(), AditusError> {
+        let ts = now_rfc3339();
+        let origin: String = self
+            .conn
+            .query_row(
+                "SELECT origin_url FROM entries WHERE id = ?1",
+                params![entry_id],
+                |r| r.get(0),
+            )
+            .map_err(|_| AditusError::new(ErrorCode::NotFound, format!("no entry {entry_id}")))?;
+        self.conn.execute(
+            "INSERT INTO pins (entry_id, origin_url, git_sha, tree_sha256, pinned_at)
+             VALUES (?1,?2,?3,?4,?5)
+             ON CONFLICT(entry_id) DO UPDATE SET
+               git_sha = excluded.git_sha,
+               tree_sha256 = excluded.tree_sha256,
+               pinned_at = excluded.pinned_at",
+            params![entry_id, origin, git_sha, tree_sha256, ts],
+        )?;
+        Ok(())
+    }
+
+    pub fn add_artifact(
+        &mut self,
+        entry_id: &str,
+        sha256: &str,
+        store_path: &str,
+        media_type: &str,
+        byte_len: i64,
+    ) -> Result<(), AditusError> {
+        self.conn.execute(
+            "INSERT INTO artifacts (id, entry_id, sha256, store_path, media_type, byte_len, created_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7)",
+            params![
+                new_id(),
+                entry_id,
+                sha256,
+                store_path,
+                media_type,
+                byte_len,
+                now_rfc3339()
             ],
         )?;
         Ok(())
@@ -424,7 +499,7 @@ impl Catalog {
         Ok(())
     }
 
-    fn latest_job(&self, entry_id: &str) -> Result<Option<ScanJob>, AditusError> {
+    pub fn latest_job(&self, entry_id: &str) -> Result<Option<ScanJob>, AditusError> {
         Ok(self
             .conn
             .query_row(
@@ -827,11 +902,14 @@ mod tests {
         let r = add_http(&mut cat, "https://ex.com/mcp", "Mcp");
         cat.record_scan(
             &r.entry.id,
-            ScanMode::RustStatic,
-            "missing",
-            Recommendation::Incomplete,
-            None,
-            r#"{"recommendation":"incomplete","sidecar":"missing","safe_to_install":null}"#,
+            ScanRow {
+                mode: ScanMode::RustStatic,
+                sidecar: "missing",
+                rec: Recommendation::Incomplete,
+                safe: None,
+                llm_used: false,
+                report_json: r#"{"recommendation":"incomplete","sidecar":"missing","safe_to_install":null}"#,
+            },
         )
         .unwrap();
         let n: i64 = cat

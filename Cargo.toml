@@ -10,6 +10,10 @@ repository = "https://github.com/buckster123/Aditus-RS"
 [workspace.dependencies]
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+gix = { version = "0.86", features = [
+    "blocking-network-client",
+    "blocking-http-transport-reqwest-rust-tls",
+] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
@@ -22,3 +26,4 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ulid = { version = "1", features = ["serde"] }
 url = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
