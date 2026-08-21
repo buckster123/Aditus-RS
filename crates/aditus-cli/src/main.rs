@@ -160,6 +160,7 @@ async fn main() -> ExitCode {
         .with_writer(std::io::stderr)
         .init();
 
+    aditus::load_knobs_file();
     let cli = Cli::parse();
     match run(cli).await {
         Ok(v) => {

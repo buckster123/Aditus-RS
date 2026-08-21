@@ -61,6 +61,42 @@ fn dirs_home() -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from("."))
 }
 
+/// Load knobs from `ADITUS_ENV_FILE` or `/etc/aditus/env`.
+/// Process env wins when non-empty. **Always skip `ADITUS_TOKEN`.**
+pub fn load_knobs_file() {
+    let path = std::env::var("ADITUS_ENV_FILE")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/etc/aditus/env"));
+    apply_knobs_file(&path);
+}
+
+pub fn apply_knobs_file(path: &Path) {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return;
+    };
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
+        let k = k.trim();
+        if k.is_empty() || k.eq_ignore_ascii_case("ADITUS_TOKEN") {
+            continue;
+        }
+        let v = v.trim().trim_matches(|c| c == '"' || c == '\'');
+        match std::env::var_os(k) {
+            Some(existing) if !existing.is_empty() => continue,
+            _ => {}
+        }
+        std::env::set_var(k, v);
+    }
+}
+
 fn env_path(key: &str) -> Option<PathBuf> {
     std::env::var(key)
         .ok()
@@ -140,5 +176,21 @@ mod tests {
         assert!(confine_path(&inside, tmp.path()).is_ok());
         let err = confine_path(Path::new("/etc/passwd"), tmp.path()).unwrap_err();
         assert_eq!(err.code, ErrorCode::PathNotAllowed);
+    }
+
+    #[test]
+    fn knobs_file_skips_token_and_does_not_shadow_process() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("env");
+        std::fs::write(
+            &p,
+            "ADITUS_TOKEN=should-never-load\nUNIQUE_ADITUS_KNOB=fromfile\n",
+        )
+        .unwrap();
+        std::env::remove_var("ADITUS_TOKEN");
+        std::env::remove_var("UNIQUE_ADITUS_KNOB");
+        apply_knobs_file(&p);
+        assert!(std::env::var("ADITUS_TOKEN").is_err());
+        assert_eq!(std::env::var("UNIQUE_ADITUS_KNOB").unwrap(), "fromfile");
     }
 }

@@ -31,7 +31,7 @@ pub use catalog::{
     AddOpts, AddResult, AuditRow, Catalog, Entry, ListFilter, PinRow, ScanJob, ScanRow,
     ScanSnapshot,
 };
-pub use config::{confine_path, ssrf_policy, AditusPaths};
+pub use config::{confine_path, load_knobs_file, ssrf_policy, AditusPaths};
 pub use error::{AditusError, ErrorCode};
 pub use git_clone::{clone_shallow, ingest_git, ClonePins};
 pub use http_mcp::{HttpMcpClient, PROTOCOL_TRY};
