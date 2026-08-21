@@ -25,6 +25,11 @@ pub enum ErrorCode {
     IngestLimit,
     Upstream,
     Db,
+    NotEnabled,
+    Frozen,
+    ToolUnknown,
+    RateLimited,
+    NotImplemented,
 }
 
 impl ErrorCode {
@@ -50,6 +55,11 @@ impl ErrorCode {
             Self::IngestLimit => "ingest_limit",
             Self::Upstream => "upstream",
             Self::Db => "db",
+            Self::NotEnabled => "not_enabled",
+            Self::Frozen => "frozen",
+            Self::ToolUnknown => "tool_unknown",
+            Self::RateLimited => "rate_limited",
+            Self::NotImplemented => "not_implemented",
         }
     }
 }
@@ -77,6 +87,26 @@ impl AditusError {
 
     pub fn kind(&self) -> ErrorCode {
         self.code
+    }
+
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "error": self.message,
+            "code": self.code.as_str()
+        })
+    }
+
+    /// CLI: 1 = policy/scan block, 2 = usage/infra.
+    pub fn exit_code(&self) -> i32 {
+        match self.code {
+            ErrorCode::InvalidOrigin
+            | ErrorCode::NotFound
+            | ErrorCode::Db
+            | ErrorCode::Upstream
+            | ErrorCode::NotImplemented
+            | ErrorCode::IllegalTransition => 2,
+            _ => 1,
+        }
     }
 }
 

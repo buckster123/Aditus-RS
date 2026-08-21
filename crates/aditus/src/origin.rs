@@ -3,6 +3,7 @@
 use url::Url;
 
 use crate::error::{AditusError, ErrorCode};
+use crate::types::ArtifactKind;
 
 /// Lowercase host, strip default ports, strip trailing slash. Scheme is kept
 /// (`http` vs `https`) so D26 `allow_http` can pin an http origin.
@@ -58,9 +59,33 @@ pub fn origin_is_file(raw: &str) -> bool {
     raw.starts_with("file:") || (!raw.contains("://") && !raw.starts_with("http"))
 }
 
+/// Cheap URL-shape guess for `kind=auto`. Worker still fail-closes on mismatch.
+pub fn infer_kind(raw: &str) -> ArtifactKind {
+    let l = raw.to_ascii_lowercase();
+    if l.ends_with(".json")
+        || l.ends_with(".yaml")
+        || l.ends_with(".yml")
+        || l.contains("openapi")
+        || l.contains("swagger")
+    {
+        ArtifactKind::Openapi
+    } else if origin_is_file(raw)
+        || l.ends_with(".git")
+        || l.ends_with(".zip")
+        || l.ends_with("skill.md")
+        || l.contains("github.com/")
+        || l.contains("gitlab.com/")
+    {
+        ArtifactKind::Skill
+    } else {
+        ArtifactKind::HttpMcp
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::ArtifactKind;
 
     #[test]
     fn lowercases_host_strips_slash_and_default_port() {
@@ -87,6 +112,19 @@ mod tests {
         assert!(origin_is_file("file:///tmp/x"));
         assert!(origin_is_file("/tmp/x"));
         assert!(!origin_is_file("https://ex.com"));
+    }
+
+    #[test]
+    fn infer_kind_from_shape() {
+        assert_eq!(
+            infer_kind("https://ex.com/openapi.json"),
+            ArtifactKind::Openapi
+        );
+        assert_eq!(
+            infer_kind("https://github.com/a/b.git"),
+            ArtifactKind::Skill
+        );
+        assert_eq!(infer_kind("https://mcp.example/sse"), ArtifactKind::HttpMcp);
     }
 
     #[test]

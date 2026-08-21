@@ -152,23 +152,7 @@ fn hash_worktree(root: &Path) -> Result<String, AditusError> {
 }
 
 fn available_bytes(path: &Path) -> Option<u64> {
-    #[cfg(unix)]
-    {
-        use std::ffi::CString;
-        use std::os::unix::ffi::OsStrExt;
-        let c = CString::new(path.as_os_str().as_bytes()).ok()?;
-        let mut buf: libc::statvfs = unsafe { std::mem::zeroed() };
-        let rc = unsafe { libc::statvfs(c.as_ptr(), &mut buf) };
-        if rc == 0 {
-            return Some(buf.f_bavail.saturating_mul(buf.f_frsize as _) as u64);
-        }
-        None
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = path;
-        None
-    }
+    crate::config::available_bytes(path)
 }
 
 #[cfg(test)]

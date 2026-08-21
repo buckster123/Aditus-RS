@@ -398,7 +398,7 @@ pub fn land_skill(
     cat.set_skill_meta(
         entry_id,
         &bundle.doc.name,
-        &bundle.doc.description,
+        &bundle.doc.sanitized_markdown,
         bundle.git_sha.as_deref(),
     )?;
     cat.set_skill_pins(entry_id, bundle.git_sha.as_deref(), &bundle.tree_sha256)?;
