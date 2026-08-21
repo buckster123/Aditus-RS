@@ -328,11 +328,11 @@ async fn run(cli: Cli) -> anyhow::Result<Value> {
                 Ok(json!({ "entry_id": e.id, "auth": "configured" }))
             }
         },
-        Cmd::Serve { bind } => Err(aditus::AditusError::new(
-            aditus::ErrorCode::NotImplemented,
-            format!("aditus serve ({bind}) ships in S8"),
-        )
-        .into()),
+        Cmd::Serve { bind } => {
+            let bind = std::env::var("ADITUS_BIND").unwrap_or(bind);
+            aditus_api::serve(&bind, paths).await?;
+            Ok(json!({"ok": true, "bind": bind}))
+        }
         Cmd::SystemCheck => Ok(ops::system_check(&paths)),
     }
 }

@@ -9,6 +9,7 @@ mod config;
 mod error;
 mod git_clone;
 mod http_mcp;
+mod http_token;
 mod ingest;
 mod jobs;
 mod openapi;
@@ -27,12 +28,14 @@ mod state;
 mod types;
 
 pub use catalog::{
-    AddOpts, AddResult, Catalog, Entry, ListFilter, PinRow, ScanJob, ScanRow, ScanSnapshot,
+    AddOpts, AddResult, AuditRow, Catalog, Entry, ListFilter, PinRow, ScanJob, ScanRow,
+    ScanSnapshot,
 };
 pub use config::{confine_path, ssrf_policy, AditusPaths};
 pub use error::{AditusError, ErrorCode};
 pub use git_clone::{clone_shallow, ingest_git, ClonePins};
 pub use http_mcp::{HttpMcpClient, PROTOCOL_TRY};
+pub use http_token::{load_or_mint, token_eq};
 pub use ingest::IngestCaps;
 pub use jobs::{is_terminal, pump_once, pump_until_idle, pump_until_terminal, PumpCtx};
 pub use openapi::{

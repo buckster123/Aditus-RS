@@ -17,7 +17,8 @@ pass (house doctrine #5). Notes carry the date and the evidence.
   — merged 2026-08-21 PR #4
 - [x] **S5 — skills + sidecar**: ingest + `skill_get` + SkillSpector CLI (`--no-llm`);
   sidecar-missing → `caution`/`incomplete` — merged 2026-08-21 PR #5
-- [ ] **S6 — MCP + CLI faces**: `aditus-mcp` / `aditus`; `system-check`; stdout sacred
+- [x] **S6 — MCP + CLI faces**: `aditus-mcp` / `aditus`; `system-check`; stdout sacred
+  — merged 2026-08-21 PR #6
 - [ ] **S7 — ApexOS-RS** *(separate repo, after S6 binary)*: opt-in `--aditus`, plugin
   stanza, policy seeds, `docs/aditus.md`
 - [ ] **S8 — HTMX catalog**: `aditus serve` :8797; no token, no listen; Bearer even on

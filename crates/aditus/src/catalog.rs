@@ -114,6 +114,17 @@ pub struct PinRow {
     pub pinned_at: String,
 }
 
+#[derive(Debug, Clone)]
+pub struct AuditRow {
+    pub ts: String,
+    pub actor: String,
+    pub action: String,
+    pub entry_id: Option<String>,
+    pub ok: bool,
+    pub code: Option<String>,
+    pub detail: Option<String>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ListFilter {
     pub kind: Option<ArtifactKind>,
@@ -717,6 +728,30 @@ impl Catalog {
         detail: Option<&str>,
     ) -> Result<(), AditusError> {
         self.audit(face, action, entry_id, ok, code, detail)
+    }
+
+    pub fn list_audit(&self, limit: i64) -> Result<Vec<AuditRow>, AditusError> {
+        let lim = if limit <= 0 { 50 } else { limit.min(200) };
+        let mut stmt = self.conn.prepare(
+            "SELECT ts, actor, action, entry_id, ok, code, detail
+             FROM audit_events ORDER BY ts DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![lim], |r| {
+            Ok(AuditRow {
+                ts: r.get(0)?,
+                actor: r.get(1)?,
+                action: r.get(2)?,
+                entry_id: r.get(3)?,
+                ok: r.get::<_, i32>(4)? != 0,
+                code: r.get(5)?,
+                detail: r.get(6)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
     }
 
     pub fn add_artifact(
