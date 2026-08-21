@@ -12,7 +12,7 @@ so the agent core stays lean.</p>
 <img alt="license" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue">
 <img alt="rust" src="https://img.shields.io/badge/rust-2021-orange?logo=rust&logoColor=white">
 <img alt="ci" src="https://img.shields.io/github/actions/workflow/status/buckster123/Aditus-RS/ci.yml?label=ci">
-<img alt="status" src="https://img.shields.io/badge/status-v0.1%20%C2%B7%20S0-brightgreen">
+<img alt="status" src="https://img.shields.io/badge/status-v0.1%20%C2%B7%20four--face-brightgreen">
 </p>
 
 </div>
@@ -26,7 +26,7 @@ so the agent core stays lean.</p>
 
 ## What it is
 
-A standalone Rust workspace (core lib, later MCP / CLI / HTTP faces) that is the colony's
+A standalone Rust workspace (core lib + MCP + CLI + HTTP) that is the colony's
 vestibule for capabilities that should **not** be compiled into ApexOS-RS or forked as
 first-party plugins. ApexOS sees **one** stdio plugin. Upstream tools are invoked through
 `aditus_call`, not dumped into the agent's tool list.
@@ -42,16 +42,20 @@ cd Aditus-RS
 cargo build --release --workspace
 ```
 
-MCP and CLI faces ship in S6. Until then the crate is the contract + an empty core lib.
+Binaries: `aditus` (CLI), `aditus-mcp` (stdio 2024-11-05), `aditus serve` (127.0.0.1:8797).
+ApexOS-RS opt-in: `apexos-update --aditus` (or `APEXOS_ADITUS=1`).
 
 ## Use
 
 ```sh
-# After S6:
 aditus system-check
 aditus add https://example.invalid/mcp --kind http_mcp
 aditus allow <id>
 aditus enable <id>
+# stdio plugin (agentd):
+aditus-mcp
+# lean catalog (needs /etc/aditus/token 0600 — no token, no listen):
+aditus serve
 ```
 
 ## How it works

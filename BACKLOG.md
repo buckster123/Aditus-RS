@@ -19,14 +19,17 @@ pass (house doctrine #5). Notes carry the date and the evidence.
   sidecar-missing → `caution`/`incomplete` — merged 2026-08-21 PR #5
 - [x] **S6 — MCP + CLI faces**: `aditus-mcp` / `aditus`; `system-check`; stdout sacred
   — merged 2026-08-21 PR #6
-- [ ] **S7 — ApexOS-RS** *(separate repo, after S6 binary)*: opt-in `--aditus`, plugin
-  stanza, policy seeds, `docs/aditus.md`
-- [ ] **S8 — HTMX catalog**: `aditus serve` :8797; no token, no listen; Bearer even on
-  loopback. Independent of S7 after S6.
+- [x] **S7 — ApexOS-RS** *(separate repo)*: opt-in `--aditus`, plugin stanza, policy
+  seeds, `docs/aditus.md` — merged 2026-08-22 ApexOS-RS PR #399. Field
+  `apexos-update --aditus` is operator (does not mint `/etc/aditus/token`).
+- [x] **S8 — HTMX catalog**: `aditus serve` :8797; no token, no listen; Bearer even on
+  loopback — merged 2026-08-21 PR #7
+- [x] **e2e — success metrics 3–8**: named fixture gates (known-bad quarantined,
+  pin_drift blocks call, sidecar honesty, FTS5, secrets omitted from MCP inspect)
 
 PR merge order (all off `origin/main`, no stacks): S0 → S1 → S2 → S3-fixtures →
 parallel S3-HTTP-MCP ∥ S5 → S4 → S6 → parallel S8 ∥ S7 → e2e. See `docs/PRD.md`
-PR Plan (provenance). **PR-8 cancelled.**
+PR Plan (provenance). **PR-8 cancelled.** v1 ledger closed; post-v1 below.
 
 ## Post-v1 parking
 
