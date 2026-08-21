@@ -6,6 +6,7 @@
 
 mod catalog;
 mod error;
+mod git_clone;
 mod http_mcp;
 mod ingest;
 mod openapi;
@@ -13,13 +14,16 @@ mod origin;
 mod pin;
 mod sanitize;
 mod scan_a;
+mod scan_b;
+mod skill;
 mod slug;
 mod ssrf;
 mod state;
 mod types;
 
-pub use catalog::{AddOpts, AddResult, Catalog, Entry, ScanJob};
+pub use catalog::{AddOpts, AddResult, Catalog, Entry, ScanJob, ScanRow};
 pub use error::{AditusError, ErrorCode};
+pub use git_clone::{clone_shallow, ingest_git, ClonePins};
 pub use http_mcp::{HttpMcpClient, PROTOCOL_TRY};
 pub use ingest::IngestCaps;
 pub use openapi::{
@@ -34,6 +38,11 @@ pub use sanitize::{
 pub use scan_a::{
     ingest_limit_finding, kind_applies, scan_openapi_text, scan_skill, scan_tools, LayerAReport,
     ToolDraft,
+};
+pub use scan_b::{merge_scans, CliSpector, CombinedScan, MissingSpector, Spector, SpectorOutcome};
+pub use skill::{
+    ingest_dir, ingest_zip, land_skill, parse_skill_md, scan_report_json, sidecar_missing_json,
+    skill_get, store_object, SkillBundle, SkillComponent, SkillDoc, SkillGet,
 };
 pub use slug::{slug_from, slug_with_generation};
 pub use ssrf::{is_blocked_ip, same_host, ssrf_check, SsrfPolicy};

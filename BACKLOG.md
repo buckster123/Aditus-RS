@@ -13,7 +13,8 @@ pass (house doctrine #5). Notes carry the date and the evidence.
   — merged 2026-08-21 PR #2
 - [x] **S3 — HTTP MCP proxy**: outbound try-list; pin_drift on tools/list — merged
   2026-08-21 PR #3
-- [ ] **S4 — OpenAPI**: 3.0 import, `writes_enabled` CLI gate, SSRF `servers` refused
+- [x] **S4 — OpenAPI**: 3.0 import, `writes_enabled` CLI gate, SSRF `servers` refused
+  — merged 2026-08-21 PR #4
 - [ ] **S5 — skills + sidecar**: ingest + `skill_get` + SkillSpector CLI (`--no-llm`);
   sidecar-missing → `caution`/`incomplete`
 - [ ] **S6 — MCP + CLI faces**: `aditus-mcp` / `aditus`; `system-check`; stdout sacred
