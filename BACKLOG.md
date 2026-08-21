@@ -7,8 +7,8 @@ pass (house doctrine #5). Notes carry the date and the evidence.
 
 - [x] **S0 — bootstrap**: Launchpad stamp, CHARTER + design split from locked PRD, dual
   license, rustfmt-clean lib, CI, banner `01M0JJSB6ZA71H637PCMSGE96C` (2026-08-21)
-- [ ] **S1 — core**: types, trust transition table, SQLite v1 schema, FTS5 triggers,
-  `scan_jobs` — every `(from, event, guards)` row unit-tested; no network
+- [x] **S1 — core**: types, trust transition table, SQLite v1 schema, FTS5 triggers,
+  `scan_jobs` — merged 2026-08-21 PR #1 (64-test core; CI green)
 - [ ] **S2 — Layer A**: sanitizer, SSRF (ApexOS IP corpus), pre-sanitize pins, ingest caps,
   finding catalog (TP1/TP2/SC2/…)
 - [ ] **S3 — HTTP MCP proxy**: outbound try-list `2025-06-18 → 2025-03-26 → 2024-11-05`;

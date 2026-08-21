@@ -6,17 +6,33 @@
 
 mod catalog;
 mod error;
+mod ingest;
 mod origin;
+mod pin;
+mod sanitize;
+mod scan_a;
 mod slug;
+mod ssrf;
 mod state;
 mod types;
 
 pub use catalog::{AddOpts, AddResult, Catalog, Entry, ScanJob};
 pub use error::{AditusError, ErrorCode};
+pub use ingest::IngestCaps;
 pub use origin::{canonicalize_origin, origin_is_file};
+pub use pin::{sha256_hex_bytes, spec_sha256, tools_list_hash, ToolPin};
+pub use sanitize::{
+    sanitize_param_desc, sanitize_text, sanitize_tool_name, Sanitized, PARAM_DESC_CAP,
+    SANITIZER_VERSION,
+};
+pub use scan_a::{
+    ingest_limit_finding, kind_applies, scan_openapi_text, scan_skill, scan_tools, LayerAReport,
+    ToolDraft,
+};
 pub use slug::{slug_from, slug_with_generation};
+pub use ssrf::{is_blocked_ip, same_host, ssrf_check, SsrfPolicy};
 pub use state::{apply, Event, Transition};
 pub use types::{
-    ArtifactKind, AuthScheme, EntryView, Face, JobKind, JobStatus, Recommendation, ScanMode,
-    TrustState,
+    ArtifactKind, AuthScheme, EntryView, Face, Finding, FindingId, JobKind, JobStatus,
+    Recommendation, ScanMode, Severity, TrustState,
 };

@@ -300,6 +300,85 @@ impl FromStr for AuthScheme {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Severity {
+    High,
+    Medium,
+    Low,
+}
+
+impl Severity {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::High => "high",
+            Self::Medium => "medium",
+            Self::Low => "low",
+        }
+    }
+}
+
+/// Layer A finding ids. Overlap SkillSpector where we share a detector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FindingId {
+    Tp1,
+    Tp2,
+    HiddenPayload,
+    Sc2,
+    HasExecutableScripts,
+    IngestLimit,
+    OpenapiCallbacksPresent,
+    AuthUnsupported,
+    SsrfServer,
+}
+
+impl FindingId {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tp1 => "TP1",
+            Self::Tp2 => "TP2",
+            Self::HiddenPayload => "hidden_payload",
+            Self::Sc2 => "SC2",
+            Self::HasExecutableScripts => "has_executable_scripts",
+            Self::IngestLimit => "ingest_limit",
+            Self::OpenapiCallbacksPresent => "openapi_callbacks_present",
+            Self::AuthUnsupported => "auth_unsupported",
+            Self::SsrfServer => "ssrf_server",
+        }
+    }
+
+    pub fn default_severity(self) -> Severity {
+        match self {
+            Self::HasExecutableScripts | Self::OpenapiCallbacksPresent | Self::AuthUnsupported => {
+                Severity::Medium
+            }
+            Self::IngestLimit
+            | Self::Tp1
+            | Self::Tp2
+            | Self::HiddenPayload
+            | Self::Sc2
+            | Self::SsrfServer => Severity::High,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Finding {
+    pub id: FindingId,
+    pub severity: Severity,
+    pub msg: String,
+}
+
+impl Finding {
+    pub fn new(id: FindingId, severity: Severity, msg: impl Into<String>) -> Self {
+        Self {
+            id,
+            severity,
+            msg: msg.into(),
+        }
+    }
+}
+
 /// Snapshot the state machine reads. Pure; no I/O.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntryView {
