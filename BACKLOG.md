@@ -11,8 +11,8 @@ pass (house doctrine #5). Notes carry the date and the evidence.
   `scan_jobs` — merged 2026-08-21 PR #1
 - [x] **S2 — Layer A**: sanitizer, SSRF, pre-sanitize pins, ingest caps, finding catalog
   — merged 2026-08-21 PR #2
-- [ ] **S3 — HTTP MCP proxy**: outbound try-list `2025-06-18 → 2025-03-26 → 2024-11-05`;
-  content `pin_drift` freezes; `tls_changed` does not
+- [x] **S3 — HTTP MCP proxy**: outbound try-list; pin_drift on tools/list — merged
+  2026-08-21 PR #3
 - [ ] **S4 — OpenAPI**: 3.0 import, `writes_enabled` CLI gate, SSRF `servers` refused
 - [ ] **S5 — skills + sidecar**: ingest + `skill_get` + SkillSpector CLI (`--no-llm`);
   sidecar-missing → `caution`/`incomplete`

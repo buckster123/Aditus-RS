@@ -8,6 +8,7 @@ mod catalog;
 mod error;
 mod http_mcp;
 mod ingest;
+mod openapi;
 mod origin;
 mod pin;
 mod sanitize;
@@ -21,6 +22,9 @@ pub use catalog::{AddOpts, AddResult, Catalog, Entry, ScanJob};
 pub use error::{AditusError, ErrorCode};
 pub use http_mcp::{HttpMcpClient, PROTOCOL_TRY};
 pub use ingest::IngestCaps;
+pub use openapi::{
+    build_url, first_usable_server, import_spec, writes_gate, OpenApiImport, OpenApiOp, SpecDialect,
+};
 pub use origin::{canonicalize_origin, origin_is_file};
 pub use pin::{sha256_hex_bytes, spec_sha256, tools_list_hash, ToolPin};
 pub use sanitize::{
