@@ -1,0 +1,77 @@
+<div align="center">
+
+<img src="assets/banner.jpg" alt="Aditus-RS" width="100%">
+
+<h1>Aditus-RS</h1>
+
+<p><strong>The airlock.</strong><br>
+Index, vet, pin, and proxy unverified HTTP-MCPs, OpenAPI APIs, and skill packages
+so the agent core stays lean.</p>
+
+<p>
+<img alt="license" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue">
+<img alt="rust" src="https://img.shields.io/badge/rust-2021-orange?logo=rust&logoColor=white">
+<img alt="ci" src="https://img.shields.io/github/actions/workflow/status/buckster123/Aditus-RS/ci.yml?label=ci">
+<img alt="status" src="https://img.shields.io/badge/status-v0.1%20%C2%B7%20S0-brightgreen">
+</p>
+
+</div>
+
+---
+
+> [!NOTE]
+> Third-party skills and remote MCPs are a known bad neighbourhood (prompt injection,
+> tool poisoning, rug-pulls). Aditus is **best-effort defense in depth, not a sandbox,
+> not a proof of safety.** Incomplete scans are first-class states — never a fake SAFE.
+
+## What it is
+
+A standalone Rust workspace (core lib, later MCP / CLI / HTTP faces) that is the colony's
+vestibule for capabilities that should **not** be compiled into ApexOS-RS or forked as
+first-party plugins. ApexOS sees **one** stdio plugin. Upstream tools are invoked through
+`aditus_call`, not dumped into the agent's tool list.
+
+Vetting is two-layer: always-on Rust (Nano, no Python required) plus an optional
+[NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector) sidecar (`--no-llm` default).
+
+## Install
+
+```sh
+git clone https://github.com/buckster123/Aditus-RS
+cd Aditus-RS
+cargo build --release --workspace
+```
+
+MCP and CLI faces ship in S6. Until then the crate is the contract + an empty core lib.
+
+## Use
+
+```sh
+# After S6:
+aditus system-check
+aditus add https://example.invalid/mcp --kind http_mcp
+aditus allow <id>
+aditus enable <id>
+```
+
+## How it works
+
+The agent never talks to third-party origins. Aditus holds URLs and secrets, scans,
+pins content hashes, and proxies. Operator `allow` is a human gate; MCP cannot allow.
+See [`docs/design.md`](docs/design.md).
+
+## Docs
+
+| File | What's in it |
+|------|--------------|
+| [`docs/CHARTER.md`](docs/CHARTER.md) | Binding decisions D1–D31, phases, scope fence |
+| [`docs/design.md`](docs/design.md) | The contract — wire format, API, schema, invariants |
+| [`BACKLOG.md`](BACKLOG.md) | Slice ledger — what's shipped, what's next |
+| [`docs/PRD.md`](docs/PRD.md) | Provenance (superseded by charter + design) |
+
+## License
+
+MIT OR Apache-2.0 — see [LICENSE](LICENSE), [LICENSE-MIT](LICENSE-MIT),
+[LICENSE-APACHE](LICENSE-APACHE).
+
+<sub>Banner generated with <a href="https://github.com/buckster123/Imaginarium-RS">Imaginarium-RS</a> (job <code>01M0JJSB6ZA71H637PCMSGE96C</code>). Spare candidate <code>01M0JJSB6ZRVCDC8D9BAZJG8TN</code>.</sub>
