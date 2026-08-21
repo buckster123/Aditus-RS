@@ -22,6 +22,7 @@ pub enum ErrorCode {
     WritesDisabled,
     KindIsSkill,
     IdempotentRefreshBlocked,
+    IngestLimit,
     Db,
 }
 
@@ -45,6 +46,7 @@ impl ErrorCode {
             Self::WritesDisabled => "writes_disabled",
             Self::KindIsSkill => "kind_is_skill",
             Self::IdempotentRefreshBlocked => "already_enabled",
+            Self::IngestLimit => "ingest_limit",
             Self::Db => "db",
         }
     }
