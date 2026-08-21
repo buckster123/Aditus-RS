@@ -2,7 +2,7 @@
 
 > The colony airlock: index, vet, pin, and proxy unverified HTTP-MCPs, OpenAPI 3.0 APIs,
 > and skill packages so ApexOS-RS core stays lean.
-> Shape: four-face workspace — `aditus` core lib + MCP + CLI + HTTP; faces land in S6/S8.
+> Shape: four-face workspace — `aditus` core lib + MCP + CLI + HTTP (S0–S8 shipped).
 > Standalone is first-class; ApexOS-RS is a consumer, never the owner.
 
 Bootstrapped 2026-08-21 from Launchpad-RS. House conventions:
@@ -39,8 +39,8 @@ docs/CHARTER.md   # binding decisions D1–D31
 BACKLOG.md        # slice ledger S0–S8 + post-v1 parking
 ```
 
-Faces `aditus-mcp` / `aditus-cli` / `aditus-api` are **not workspace members until S6/S8**.
-S0 ships the core lib crate only.
+Four-face workspace members: `aditus` (core), `aditus-mcp`, `aditus-cli`, `aditus-api`.
+S7 lives in ApexOS-RS (PR #399). v1 e2e gates: `crates/aditus/tests/success_metrics.rs`.
 
 ---
 
