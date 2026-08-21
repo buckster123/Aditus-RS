@@ -1,0 +1,23 @@
+[Unit]
+Description=Aditus-RS HTTP catalog (HTMX)
+Documentation=https://github.com/buckster123/Aditus-RS
+# Optional dashboard. MCP+CLI work without this (D13 / OQ-3).
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+# Serve uid owns /etc/aditus/token (0600). Must NOT be agentd.
+User=aditus
+Group=aditus
+ExecStart=/usr/local/bin/aditus serve --bind 127.0.0.1:8797
+Restart=on-failure
+RestartSec=2
+# Token is a file, never Environment=ADITUS_TOKEN
+Environment=ADITUS_HOME=/var/lib/aditus
+Environment=ADITUS_DB=/var/lib/aditus/aditus.db
+Environment=ADITUS_STORE=/var/lib/aditus/store
+Environment=ADITUS_TOKEN_PATH=/etc/aditus/token
+
+[Install]
+WantedBy=multi-user.target

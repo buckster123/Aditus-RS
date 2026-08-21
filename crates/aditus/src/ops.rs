@@ -159,15 +159,27 @@ pub fn add(cat: &mut Catalog, req: AddRequest) -> Result<Value, AditusError> {
             "file:// / local path add is CLI-only",
         ));
     }
-    if req.face == Face::Cli && origin_is_file(&origin) && !origin.starts_with("file:") {
+    if req.face == Face::Api
+        && origin_is_file(&origin)
+        && std::env::var("ADITUS_API_ALLOW_PATHS").ok().as_deref() != Some("1")
+    {
+        return Err(AditusError::new(
+            ErrorCode::PathNotAllowed,
+            "API path add requires ADITUS_API_ALLOW_PATHS=1",
+        ));
+    }
+    if matches!(req.face, Face::Cli | Face::Api)
+        && origin_is_file(&origin)
+        && !origin.starts_with("file:")
+    {
         let p = confine_path(Path::new(&origin), &req.ingest_root)?;
         origin = format!("file://{}", p.display());
     }
     let kind = req.kind.unwrap_or_else(|| infer_kind(&origin));
-    let policy = if req.face == Face::Mcp {
-        ssrf_policy(false, false)
-    } else {
+    let policy = if req.face == Face::Cli {
         ssrf_policy(req.allow_http, req.allow_private)
+    } else {
+        ssrf_policy(false, false)
     };
     let mut ssrf_ok = origin_is_file(&origin);
     if !ssrf_ok {
@@ -203,7 +215,7 @@ pub fn scan(
     refresh: bool,
     llm: bool,
 ) -> Result<Value, AditusError> {
-    if llm && face == Face::Mcp && !allow_spend() {
+    if llm && face != Face::Cli && !allow_spend() {
         return Err(AditusError::new(
             ErrorCode::CliOnly,
             "llm scan spend-gated; operator can run: aditus scan <id> --llm",
