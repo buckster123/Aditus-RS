@@ -10,6 +10,10 @@ description = "Aditus-RS inbound MCP stdio face (2024-11-05 NDJSON)"
 name = "aditus-mcp"
 path = "src/main.rs"
 
+[features]
+default = []
+jail = ["aditus/jail"]
+
 [dependencies]
 aditus = { path = "../aditus" }
 serde.workspace = true

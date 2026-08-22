@@ -32,6 +32,7 @@ pub enum ErrorCode {
     NotImplemented,
     NotCompiled,
     JailUnsupported,
+    UntrustedSupervisor,
 }
 
 impl ErrorCode {
@@ -64,6 +65,7 @@ impl ErrorCode {
             Self::NotImplemented => "not_implemented",
             Self::NotCompiled => "not_compiled",
             Self::JailUnsupported => "jail_unsupported",
+            Self::UntrustedSupervisor => "untrusted_supervisor",
         }
     }
 }

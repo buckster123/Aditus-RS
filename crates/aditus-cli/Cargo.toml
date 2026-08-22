@@ -10,6 +10,10 @@ description = "Aditus-RS operator CLI (`aditus`)"
 name = "aditus"
 path = "src/main.rs"
 
+[features]
+default = []
+jail = ["aditus/jail"]
+
 [dependencies]
 aditus = { path = "../aditus" }
 aditus-api = { path = "../aditus-api" }

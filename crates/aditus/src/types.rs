@@ -12,6 +12,7 @@ pub enum ArtifactKind {
     HttpMcp,
     Openapi,
     Skill,
+    StdioMcp,
 }
 
 impl ArtifactKind {
@@ -20,6 +21,7 @@ impl ArtifactKind {
             Self::HttpMcp => "http_mcp",
             Self::Openapi => "openapi",
             Self::Skill => "skill",
+            Self::StdioMcp => "stdio_mcp",
         }
     }
 }
@@ -31,6 +33,7 @@ impl FromStr for ArtifactKind {
             "http_mcp" => Ok(Self::HttpMcp),
             "openapi" => Ok(Self::Openapi),
             "skill" => Ok(Self::Skill),
+            "stdio_mcp" => Ok(Self::StdioMcp),
             other => Err(AditusError::new(
                 ErrorCode::IllegalTransition,
                 format!("unknown kind {other}"),

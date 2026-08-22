@@ -1,5 +1,5 @@
 //! Untrusted-child gate. Feature `jail` is off in the default binary (D13).
-//! P-Stdio will call [`spawn_preflight`] before exec; this slice does not spawn.
+//! P-Stdio calls [`spawn_preflight`] before exec; `restrict` is child-only.
 
 use crate::error::{AditusError, ErrorCode};
 use serde_json::{json, Value};

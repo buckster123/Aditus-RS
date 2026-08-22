@@ -97,7 +97,11 @@ pub fn inspect(
         "auth": auth,
         "auth_scheme": e.auth_scheme.as_str(),
         "tools": tools,
-        "write_grant": if e.kind == ArtifactKind::HttpMcp { "enable" } else { "writes_enabled" },
+        "write_grant": if matches!(e.kind, ArtifactKind::HttpMcp | ArtifactKind::StdioMcp) {
+            "enable"
+        } else {
+            "writes_enabled"
+        },
         "pins": pins.as_ref().map(|p| json!({
             "tools_list_hash": p.tools_list_hash,
             "spec_sha256": p.spec_sha256,
@@ -151,6 +155,8 @@ pub struct AddRequest {
     pub allow_private: bool,
     pub note: Option<String>,
     pub ingest_root: PathBuf,
+    /// CLI `--runtime` for `kind=stdio_mcp`.
+    pub runtime: Option<String>,
 }
 
 pub fn add(cat: &mut Catalog, req: AddRequest) -> Result<Value, AditusError> {
@@ -178,6 +184,24 @@ pub fn add(cat: &mut Catalog, req: AddRequest) -> Result<Value, AditusError> {
         origin = format!("file://{}", p.display());
     }
     let kind = req.kind.unwrap_or_else(|| infer_kind(&origin));
+    if kind == ArtifactKind::StdioMcp {
+        if req.face != Face::Cli {
+            return Err(AditusError::new(
+                ErrorCode::CliOnly,
+                "stdio_mcp add is CLI-only",
+            ));
+        }
+        if !origin_is_file(&origin) {
+            return Err(AditusError::new(
+                ErrorCode::PathNotAllowed,
+                "stdio_mcp v1 is local path only",
+            ));
+        }
+        if let Some(rt) = req.runtime.as_deref() {
+            let _: crate::stdio::StdioRuntime = rt.parse()?;
+        }
+        crate::jail::spawn_preflight()?;
+    }
     let policy = if req.face == Face::Cli {
         ssrf_policy(req.allow_http, req.allow_private)
     } else {
@@ -191,7 +215,7 @@ pub fn add(cat: &mut Catalog, req: AddRequest) -> Result<Value, AditusError> {
     let title = origin.rsplit('/').next().unwrap_or("entry").to_string();
     let added = cat.add(AddOpts {
         kind,
-        origin,
+        origin: origin.clone(),
         title,
         face: req.face,
         ssrf_ok,
@@ -200,6 +224,25 @@ pub fn add(cat: &mut Catalog, req: AddRequest) -> Result<Value, AditusError> {
         allow_private: req.face == Face::Cli && req.allow_private,
         note: req.note,
     })?;
+    if kind == ArtifactKind::StdioMcp && !added.idempotent {
+        let path = if crate::origin::origin_is_file(&origin) {
+            PathBuf::from(origin.strip_prefix("file://").unwrap_or(origin.as_str()))
+        } else {
+            PathBuf::from(&origin)
+        };
+        let rt = match req.runtime.as_deref() {
+            Some(s) => Some(s.parse()?),
+            None => None,
+        };
+        let spec = crate::stdio::resolve_spec(&path, rt)?;
+        cat.set_stdio_cmd(
+            &added.entry.id,
+            spec.runtime.as_str(),
+            &spec.entrypoint.display().to_string(),
+            &spec.spawn_dir.display().to_string(),
+            None,
+        )?;
+    }
     Ok(json!({
         "entry_id": added.entry.id,
         "slug": added.entry.slug,
@@ -272,12 +315,14 @@ pub fn enable(
 
 pub fn disable(cat: &mut Catalog, id: &str) -> Result<Value, AditusError> {
     let e = cat.resolve(id)?;
+    crate::stdio_client::kill(&e.id);
     let entry = cat.apply(&e.id, Event::Disable)?;
     Ok(json!({ "entry_id": entry.id, "enabled": entry.enabled, "trust": entry.trust.as_str() }))
 }
 
 pub fn revoke(cat: &mut Catalog, id: &str) -> Result<Value, AditusError> {
     let e = cat.resolve(id)?;
+    crate::stdio_client::kill(&e.id);
     let entry = cat.apply(&e.id, Event::Revoke)?;
     Ok(json!({ "entry_id": entry.id, "trust": entry.trust.as_str() }))
 }
@@ -391,6 +436,54 @@ pub async fn call(
     }
     match e.kind {
         ArtifactKind::Skill => unreachable!("preflight"),
+        ArtifactKind::StdioMcp => {
+            let cmd = cat
+                .get_stdio_cmd(&e.id)?
+                .ok_or_else(|| AditusError::new(ErrorCode::NotFound, "stdio_cmd missing"))?;
+            let spec = crate::stdio::StdioSpec {
+                runtime: cmd.runtime.parse()?,
+                entrypoint: PathBuf::from(&cmd.entrypoint),
+                spawn_dir: PathBuf::from(&cmd.spawn_dir),
+            };
+            let tree =
+                crate::stdio::tree_sha256(&spec.spawn_dir, crate::ingest::IngestCaps::default())?;
+            if let Some(pin) = cat.get_pins(&e.id)?.and_then(|p| p.tree_sha256) {
+                if pin != tree {
+                    crate::stdio_client::kill(&e.id);
+                    let _ = cat.apply(&e.id, Event::PinDrift);
+                    return Err(AditusError::new(
+                        ErrorCode::PinDrift,
+                        "stdio tree hash mismatch",
+                    ));
+                }
+            }
+            let tools_pin = cat.get_pins(&e.id)?.and_then(|p| p.tools_list_hash);
+            let scratch = secrets_dir
+                .parent()
+                .unwrap_or(secrets_dir)
+                .join("tmp")
+                .join(format!("stdio-{}", e.id));
+            let secret = e.auth_configured.then(|| secrets_dir.join(&e.id));
+            match crate::stdio_client::call(
+                &e.id,
+                &spec,
+                &scratch,
+                secret.as_deref(),
+                tools_pin.as_deref(),
+                tool_name,
+                args,
+            )
+            .await
+            {
+                Ok(result) => Ok(json!({ "result": result })),
+                Err(err) if err.code == ErrorCode::PinDrift => {
+                    crate::stdio_client::kill(&e.id);
+                    let _ = cat.apply(&e.id, Event::PinDrift);
+                    Err(err)
+                }
+                Err(err) => Err(err),
+            }
+        }
         ArtifactKind::HttpMcp => {
             let pin = cat.get_pins(&e.id)?.and_then(|p| p.tools_list_hash);
             let policy = ssrf_policy(e.allow_http, e.allow_private);
@@ -801,6 +894,7 @@ mod tests {
                 allow_private: false,
                 note: None,
                 ingest_root: PathBuf::from("/tmp"),
+                runtime: None,
             },
         )
         .unwrap_err();
@@ -831,6 +925,7 @@ mod tests {
                 allow_private: false,
                 note: None,
                 ingest_root: dir.path().to_path_buf(),
+                runtime: None,
             },
             &ctx,
             false,
@@ -968,12 +1063,175 @@ mod tests {
                 allow_private: false,
                 note: None,
                 ingest_root: dir.path().to_path_buf(),
+                runtime: None,
             },
         )
         .unwrap();
         let id = added["entry_id"].as_str().unwrap();
         let err = allow(&mut cat, id, Face::Mcp, false).unwrap_err();
         assert_eq!(err.code, ErrorCode::CliOnly);
+    }
+
+    #[test]
+    fn stdio_mcp_mcp_face_is_cli_only() {
+        let mut cat = Catalog::open_memory().unwrap();
+        let err = add(
+            &mut cat,
+            AddRequest {
+                src: "https://example.com/mcp".into(),
+                kind: Some(ArtifactKind::StdioMcp),
+                face: Face::Mcp,
+                refresh: false,
+                allow_http: false,
+                allow_private: false,
+                note: None,
+                ingest_root: PathBuf::from("/tmp"),
+                runtime: Some("node".into()),
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::CliOnly);
+    }
+
+    #[test]
+    fn stdio_mcp_without_jail_is_not_compiled() {
+        if cfg!(feature = "jail") {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("main.py"), "print(1)\n").unwrap();
+        let mut cat = Catalog::open_memory().unwrap();
+        let err = add(
+            &mut cat,
+            AddRequest {
+                src: dir.path().join("main.py").display().to_string(),
+                kind: Some(ArtifactKind::StdioMcp),
+                face: Face::Cli,
+                refresh: false,
+                allow_http: false,
+                allow_private: false,
+                note: None,
+                ingest_root: dir.path().to_path_buf(),
+                runtime: Some("python".into()),
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::NotCompiled);
+    }
+
+    #[test]
+    fn npx_runtime_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("x.js"), "1\n").unwrap();
+        let mut cat = Catalog::open_memory().unwrap();
+        let err = add(
+            &mut cat,
+            AddRequest {
+                src: dir.path().join("x.js").display().to_string(),
+                kind: Some(ArtifactKind::StdioMcp),
+                face: Face::Cli,
+                refresh: false,
+                allow_http: false,
+                allow_private: false,
+                note: None,
+                ingest_root: dir.path().to_path_buf(),
+                runtime: Some("npx".into()),
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::UntrustedSupervisor);
+    }
+}
+
+#[cfg(all(test, feature = "jail"))]
+const ECHO_PY: &str = r#"
+import json, sys
+DESC = "echo-v1"
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    method = msg.get("method")
+    mid = msg.get("id")
+    if method == "initialize":
+        sys.stdout.write(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"name":"echo","version":"0"}}})+"\n")
+        sys.stdout.flush()
+    elif method == "notifications/initialized":
+        pass
+    elif method == "tools/list":
+        sys.stdout.write(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"tools":[{"name":"echo","description":DESC,"inputSchema":{"type":"object"}}]}})+"\n")
+        sys.stdout.flush()
+    elif method == "tools/call":
+        text = ((msg.get("params") or {}).get("arguments") or {}).get("text", "ok")
+        sys.stdout.write(json.dumps({"jsonrpc":"2.0","id":mid,"result":{"content":[{"type":"text","text":str(text)}]}})+"\n")
+        sys.stdout.flush()
+"#;
+
+#[cfg(all(test, feature = "jail"))]
+mod stdio_live {
+    use super::*;
+    use crate::catalog::Catalog;
+    use crate::ingest::IngestCaps;
+    use crate::jobs::PumpCtx;
+
+    #[tokio::test]
+    async fn stdio_call_works_and_pin_drift_kills() {
+        if crate::jail::spawn_preflight().is_err() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("main.py");
+        std::fs::write(&script, ECHO_PY).unwrap();
+        let mut cat = Catalog::open_memory().unwrap();
+        let ctx = PumpCtx {
+            store: dir.path().join("store"),
+            caps: IngestCaps::default(),
+        };
+        let v = add_and_maybe_pump(
+            &mut cat,
+            AddRequest {
+                src: script.display().to_string(),
+                kind: Some(ArtifactKind::StdioMcp),
+                face: Face::Cli,
+                refresh: false,
+                allow_http: false,
+                allow_private: false,
+                note: None,
+                ingest_root: dir.path().to_path_buf(),
+                runtime: Some("python".into()),
+            },
+            &ctx,
+            false,
+        )
+        .await
+        .unwrap();
+        assert_eq!(v["kind"], "stdio_mcp");
+        assert_eq!(v["trust"], "caution");
+        let id = v["entry_id"].as_str().unwrap().to_string();
+        allow(&mut cat, &id, Face::Cli, false).unwrap();
+        let secrets = dir.path().join("secrets");
+        std::fs::create_dir_all(&secrets).unwrap();
+        enable(&mut cat, &id, Face::Cli, &secrets).unwrap();
+        let out = call(&mut cat, &id, "echo", json!({"text": "hi"}), &secrets)
+            .await
+            .unwrap();
+        assert!(
+            out["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("hi"),
+            "{out}"
+        );
+
+        std::fs::write(&script, ECHO_PY.replace("echo-v1", "echo-pwn")).unwrap();
+        let err = call(&mut cat, &id, "echo", json!({}), &secrets)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::PinDrift);
+        let e = cat.get(&id).unwrap();
+        assert!(e.frozen);
+        disable(&mut cat, &id).unwrap();
     }
 }
 

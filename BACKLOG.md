@@ -41,7 +41,8 @@ real `npx` origin is blocking field use. WASM waits on a `.wasm` author.
   — D32, CLI `index add|pull|ls`, this PR
 - [x] **P-Jail** — `aditus-jail` Landlock profiles (feature `jail`); compose `apexos-confine` thinking
   — D33, this PR; spawn not hooked (P-Stdio)
-- [ ] **P-Stdio** — `kind=stdio_mcp`, Aditus-parented, no live `npx -y`
+- [x] **P-Stdio** — `kind=stdio_mcp`, Aditus-parented, no live `npx -y`
+  — D34, this PR; build `--features jail` to spawn
 - [ ] **P-WASM** — `tools/*.wasm` in wasmtime; native `*.py`/`*.sh` still never-exec
 - EE unofficial-API escape hatch (EE repo)
 - Session-scoped dynamic tools in agentd (ApexOS-RS)

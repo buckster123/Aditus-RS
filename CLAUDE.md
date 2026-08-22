@@ -8,7 +8,7 @@
 Bootstrapped 2026-08-21 from Launchpad-RS. House conventions:
 `~/Projects/Launchpad-RS/` — load a doc from there when you need the detail behind a rule.
 
-**Read `docs/CHARTER.md` before any non-trivial change — its decisions log (D1–D33) is
+**Read `docs/CHARTER.md` before any non-trivial change — its decisions log (D1–D34) is
 binding.** Amend it with a dated entry when a decision changes, never silently. Where the
 charter and this file disagree, the charter wins.
 
@@ -36,21 +36,22 @@ crates/
   aditus-cli/     # clap CLI (S6) — binary name: aditus
   aditus-api/     # axum REST + lean HTMX (S8) — bind 127.0.0.1:8797
 docs/design.md    # THE contract
-docs/CHARTER.md   # binding decisions D1–D33
+docs/CHARTER.md   # binding decisions D1–D34
 docs/post-v1.md   # post-v1 plan-of-record (index, stdio jail, WASM)
 BACKLOG.md        # slice ledger S0–S8 + post-v1 parking
 ```
 
 Four-face workspace members: `aditus` (core), `aditus-mcp`, `aditus-cli`, `aditus-api`.
 S7 lives in ApexOS-RS (PR #399). v1 e2e gates: `crates/aditus/tests/success_metrics.rs`.
-Post-v1 next code: P-Stdio (needs feature `jail`). Do not spawn `npx` or
-exec skill scripts “ahead of the plan.”
+Post-v1 next code: P-WASM (`tools/*.wasm`) if an author ships one; else P-Stdio
+integrity-pinned fetch. Do not live-`npx`. Build `--features jail` to spawn
+stdio MCP children.
 
 ---
 
 ## Locked decisions
 
-The load-bearing summary; **`docs/CHARTER.md` D1–D33 is the binding long form.**
+The load-bearing summary; **`docs/CHARTER.md` D1–D34 is the binding long form.**
 **Locked means locked — do not re-litigate mid-session; amend deliberately, with a date.**
 
 - **Language**: Rust — one Cargo workspace, every binary in it

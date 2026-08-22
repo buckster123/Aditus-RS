@@ -1,5 +1,5 @@
--- Aditus catalog. Greenfield applies this file and sets user_version = 2.
--- v1 databases (user_version = 1) get the indexes table via MIGRATE_2.
+-- Aditus catalog. Greenfield applies this file and sets user_version = 3.
+-- v1 → MIGRATE_2 (indexes). v2 → MIGRATE_3 (stdio_cmds).
 
 CREATE TABLE entries (
   id                     TEXT PRIMARY KEY,
@@ -131,6 +131,15 @@ CREATE TABLE audit_events (
 );
 
 CREATE INDEX audit_events_ts ON audit_events(ts);
+
+-- P-Stdio: Aditus-parented local MCP command (never an agentd plugin).
+CREATE TABLE stdio_cmds (
+  entry_id         TEXT PRIMARY KEY REFERENCES entries(id),
+  runtime          TEXT NOT NULL,
+  entrypoint       TEXT NOT NULL,
+  spawn_dir        TEXT NOT NULL,
+  runtime_version  TEXT
+);
 
 -- P-Index: pull-only origin lists. Not an entries.kind — you cannot aditus_call these.
 CREATE TABLE indexes (

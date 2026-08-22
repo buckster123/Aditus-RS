@@ -7,7 +7,7 @@
 > Wire/API/schema: [`design.md`](design.md). Provenance: [`PRD.md`](PRD.md)
 > (locked 2026-08-21, rev 4 + OQ lock). After S0, this file + design supersede the PRD.
 > Post-v1 first three tracks: [`post-v1.md`](post-v1.md) (plan-of-record 2026-08-22).
-> D32 = P-Index. D33 = P-Jail. D3/D9 still bind for exec/npx until P-Stdio.
+> D32 = P-Index. D33 = P-Jail. D34 = P-Stdio. Native skill scripts still never-exec (P-WASM).
 
 ## What this is
 
@@ -103,6 +103,8 @@ Be OmniOcular-sharp. Each line is a future-session argument already lost:
 - **D32 — Remote origin index is pull-only, off by default, never auto-allow (2026-08-22).** Side table `indexes` (not `entries.kind`). Operator CLI `index add|pull|ls`. HTTPS WebPKI + SHA-256 document pin (TOFU if `--pin` omitted). Pin mismatch freezes the index and does **not** mutate origin rows. Pull enqueues scans; trust stays `discovered` until the operator `allow`s. Dropped lines do not auto-revoke. MCP cannot add or pull an index (same confused-deputy as `file://` add). No default URL in the binary. `stdio_mcp` / `file://` lines in a document are skipped. See [`post-v1.md`](post-v1.md) P-Index. *Why:* D10; supply-chain. *Rules out:* marketplace; auto-allow; Callosum gossip in this slice; live `npx` via an index.
 
 - **D33 — Untrusted children require a compiled Landlock jail (2026-08-22).** Workspace crate `aditus-jail`. Cargo feature `jail` is **off** in the default binary. `spawn_preflight` fails closed with `not_compiled` (feature off) or `jail_unsupported` (no Landlock / `ADITUS_LANDLOCK=0`). Forbidden roots include `/etc/aditus/token`, `/etc/aditus/env`, `/var/lib/aditus/secrets` (parent), `docker.sock`, agentd/cerebro trees. One entry secret file may be granted; the parent secrets dir must not. `restrict` is one-way on the **child** after fork — never applied to `aditus-mcp` / agentd. Bubblewrap is optional, never required. See [`post-v1.md`](post-v1.md) P-Jail. *Why:* same-uid residual; compose `apexos-confine` thinking without an ApexOS workspace dep. *Rules out:* spawning `npx` without this gate; Landlock-on-the-parent; requiring `bwrap` on Nano.
+
+- **D34 — Local stdio MCP is Aditus-parented, never an agentd plugin (2026-08-22).** New kind `stdio_mcp`. CLI-only path ingest. Explicit `--runtime node|python|binary`. Supervisor names `npx`/`uvx`/`pipx`/shells refuse with `untrusted_supervisor`. Spawn applies Landlock in the child after fork (`pre_exec`). `aditus_call` multiplexes NDJSON 2024-11-05. Tree hash + `tools_list_hash` pin; drift freezes and kills the child. Disable/revoke SIGTERM. Default binary (no `jail` feature) refuses add (`not_compiled`). Index documents still skip `stdio_mcp` lines. See [`post-v1.md`](post-v1.md) P-Stdio. *Why:* PRD pain #2; D4/D18. *Rules out:* live `npx -y`; extra `[[plugin]]`; MCP path add.
 
 ---
 
@@ -229,6 +231,7 @@ Checkable, not vanity. Full list in the PRD; S0 does not implement them.
 - **2026-08-22 (post-v1 plan)** — First three deferred tracks planned in [`post-v1.md`](post-v1.md). Does **not** amend D3/D9/D10. v1 still never-exec, never-npx, index off. Numbered D32+ appear when a slice opens.
 - **2026-08-22 (D32)** — P-Index lands: pull-only `indexes` table, SHA-256 document pin, CLI `index add|pull|ls`, MCP cannot add. Default binary still has no index URL.
 - **2026-08-22 (D33)** — P-Jail: `aditus-jail` Landlock crate, feature `jail` off by default, fail-closed `spawn_preflight`, no untrusted exec hooked yet.
+- **2026-08-22 (D34)** — P-Stdio: `kind=stdio_mcp`, Aditus-parented jailed child, CLI path + `--runtime`, no `npx`/`uvx`/`pipx`, `aditus_call` NDJSON, pin_drift kills.
 
 ---
 

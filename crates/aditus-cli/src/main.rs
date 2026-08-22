@@ -40,6 +40,8 @@ enum Cmd {
         r#async: bool,
         #[arg(long)]
         note: Option<String>,
+        #[arg(long)]
+        runtime: Option<String>,
     },
     Scan {
         id: String,
@@ -226,6 +228,7 @@ async fn run(cli: Cli) -> anyhow::Result<Value> {
             allow_private,
             r#async,
             note,
+            runtime,
         } => {
             let kind = parse_kind(kind)?;
             Ok(ops::add_and_maybe_pump(
@@ -239,6 +242,7 @@ async fn run(cli: Cli) -> anyhow::Result<Value> {
                     allow_private,
                     note,
                     ingest_root: paths.ingest_root.clone(),
+                    runtime,
                 },
                 &ctx,
                 r#async,
