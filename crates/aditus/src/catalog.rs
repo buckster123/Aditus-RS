@@ -14,7 +14,24 @@ use crate::types::{
 };
 
 const SCHEMA: &str = include_str!("schema.sql");
-const SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
+const MIGRATE_2: &str = r#"
+CREATE TABLE IF NOT EXISTS indexes (
+  id               TEXT PRIMARY KEY,
+  url              TEXT NOT NULL UNIQUE,
+  document_sha256  TEXT,
+  enabled          INTEGER NOT NULL DEFAULT 1,
+  frozen           INTEGER NOT NULL DEFAULT 0,
+  frozen_at        TEXT,
+  frozen_reason    TEXT,
+  allow_http       INTEGER NOT NULL DEFAULT 0,
+  publisher        TEXT,
+  last_pulled      TEXT,
+  last_degrades    TEXT NOT NULL DEFAULT '[]',
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
+"#;
 
 fn now_rfc3339() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
@@ -125,6 +142,23 @@ pub struct AuditRow {
     pub detail: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexRow {
+    pub id: String,
+    pub url: String,
+    pub document_sha256: Option<String>,
+    pub enabled: bool,
+    pub frozen: bool,
+    pub frozen_at: Option<String>,
+    pub frozen_reason: Option<String>,
+    pub allow_http: bool,
+    pub publisher: Option<String>,
+    pub last_pulled: Option<String>,
+    pub last_degrades: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ListFilter {
     pub kind: Option<ArtifactKind>,
@@ -155,6 +189,9 @@ impl Catalog {
         let ver: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if ver == 0 {
             conn.execute_batch(SCHEMA)?;
+            conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        } else if ver == 1 {
+            conn.execute_batch(MIGRATE_2)?;
             conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         } else if ver != SCHEMA_VERSION {
             return Err(AditusError::new(
@@ -754,6 +791,138 @@ impl Catalog {
         Ok(out)
     }
 
+    pub fn insert_index(
+        &mut self,
+        url: &str,
+        pin: Option<&str>,
+        allow_http: bool,
+        face: Face,
+    ) -> Result<IndexRow, AditusError> {
+        if face != Face::Cli {
+            return Err(AditusError::new(
+                ErrorCode::CliOnly,
+                "index add is CLI-only",
+            ));
+        }
+        let url = canonicalize_origin(url)?;
+        if let Some(existing) = self.find_index_by_url(&url)? {
+            return Ok(existing);
+        }
+        let id = new_id();
+        let ts = now_rfc3339();
+        self.conn.execute(
+            "INSERT INTO indexes (
+                id, url, document_sha256, enabled, frozen, allow_http,
+                last_degrades, created_at, updated_at
+             ) VALUES (?1,?2,?3,1,0,?4,'[]',?5,?5)",
+            params![id, url, pin, allow_http as i32, ts],
+        )?;
+        self.audit(face, "index_add", None, true, None, Some(&url))?;
+        self.get_index(&id)
+    }
+
+    pub fn get_index(&self, id: &str) -> Result<IndexRow, AditusError> {
+        self.load_index("SELECT * FROM indexes WHERE id = ?1", params![id])?
+            .ok_or_else(|| AditusError::new(ErrorCode::NotFound, format!("no index {id}")))
+    }
+
+    pub fn find_index_by_url(&self, url: &str) -> Result<Option<IndexRow>, AditusError> {
+        self.load_index("SELECT * FROM indexes WHERE url = ?1", params![url])
+    }
+
+    pub fn list_indexes(&self) -> Result<Vec<IndexRow>, AditusError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT * FROM indexes ORDER BY created_at")?;
+        let rows = stmt.query_map([], map_index)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    pub fn count_indexes(&self) -> Result<i64, AditusError> {
+        Ok(self
+            .conn
+            .query_row("SELECT COUNT(*) FROM indexes", [], |r| r.get(0))?)
+    }
+
+    pub fn freeze_index(&mut self, id: &str, reason: &str) -> Result<IndexRow, AditusError> {
+        let ts = now_rfc3339();
+        self.conn.execute(
+            "UPDATE indexes SET frozen = 1, frozen_at = ?1, frozen_reason = ?2, updated_at = ?1
+             WHERE id = ?3",
+            params![ts, reason, id],
+        )?;
+        self.audit(
+            Face::System,
+            "index_pin_drift",
+            None,
+            false,
+            Some("pin_drift"),
+            Some(id),
+        )?;
+        self.get_index(id)
+    }
+
+    pub fn unfreeze_index_with_pin(
+        &mut self,
+        id: &str,
+        pin: &str,
+    ) -> Result<IndexRow, AditusError> {
+        let ts = now_rfc3339();
+        self.conn.execute(
+            "UPDATE indexes SET frozen = 0, frozen_at = NULL, frozen_reason = NULL,
+                document_sha256 = ?1, updated_at = ?2
+             WHERE id = ?3",
+            params![pin, ts, id],
+        )?;
+        self.get_index(id)
+    }
+
+    pub fn set_index_pin(&mut self, id: &str, pin: &str) -> Result<IndexRow, AditusError> {
+        let ts = now_rfc3339();
+        self.conn.execute(
+            "UPDATE indexes SET document_sha256 = ?1, updated_at = ?2 WHERE id = ?3",
+            params![pin, ts, id],
+        )?;
+        self.get_index(id)
+    }
+
+    pub fn record_index_pull(
+        &mut self,
+        id: &str,
+        publisher: Option<&str>,
+        degrades: &str,
+    ) -> Result<IndexRow, AditusError> {
+        let ts = now_rfc3339();
+        self.conn.execute(
+            "UPDATE indexes SET publisher = COALESCE(?1, publisher), last_pulled = ?2,
+                last_degrades = ?3, updated_at = ?2
+             WHERE id = ?4",
+            params![publisher, ts, degrades, id],
+        )?;
+        self.get_index(id)
+    }
+
+    pub fn set_entry_tags(&mut self, entry_id: &str, tags: &str) -> Result<(), AditusError> {
+        let ts = now_rfc3339();
+        self.conn.execute(
+            "UPDATE entries SET tags = ?1, updated_at = ?2 WHERE id = ?3",
+            params![tags, ts, entry_id],
+        )?;
+        Ok(())
+    }
+
+    fn load_index(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params,
+    ) -> Result<Option<IndexRow>, AditusError> {
+        Ok(self.conn.query_row(sql, params, map_index).optional()?)
+    }
+
     pub fn add_artifact(
         &mut self,
         entry_id: &str,
@@ -976,6 +1145,24 @@ fn map_entry(r: &rusqlite::Row<'_>) -> rusqlite::Result<Entry> {
     })
 }
 
+fn map_index(r: &rusqlite::Row<'_>) -> rusqlite::Result<IndexRow> {
+    Ok(IndexRow {
+        id: r.get("id")?,
+        url: r.get("url")?,
+        document_sha256: r.get("document_sha256")?,
+        enabled: r.get::<_, i32>("enabled")? != 0,
+        frozen: r.get::<_, i32>("frozen")? != 0,
+        frozen_at: r.get("frozen_at")?,
+        frozen_reason: r.get("frozen_reason")?,
+        allow_http: r.get::<_, i32>("allow_http")? != 0,
+        publisher: r.get("publisher")?,
+        last_pulled: r.get("last_pulled")?,
+        last_degrades: r.get("last_degrades")?,
+        created_at: r.get("created_at")?,
+        updated_at: r.get("updated_at")?,
+    })
+}
+
 fn map_job(r: &rusqlite::Row<'_>) -> rusqlite::Result<ScanJob> {
     let status: String = r.get(2)?;
     let kind: String = r.get(3)?;
@@ -1025,9 +1212,10 @@ mod tests {
     }
 
     #[test]
-    fn schema_version_is_one() {
+    fn schema_version_is_two() {
         let cat = Catalog::open_memory().unwrap();
-        assert_eq!(cat.schema_version().unwrap(), 1);
+        assert_eq!(cat.schema_version().unwrap(), 2);
+        assert_eq!(cat.count_indexes().unwrap(), 0);
     }
 
     #[test]

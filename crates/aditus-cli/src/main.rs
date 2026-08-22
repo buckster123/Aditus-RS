@@ -109,6 +109,27 @@ enum Cmd {
         bind: String,
     },
     SystemCheck,
+    Index {
+        #[command(subcommand)]
+        cmd: IndexCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum IndexCmd {
+    Add {
+        url: String,
+        #[arg(long)]
+        pin: Option<String>,
+        #[arg(long)]
+        allow_http: bool,
+    },
+    Pull {
+        id: Option<String>,
+        #[arg(long)]
+        refresh: bool,
+    },
+    Ls,
 }
 
 #[derive(Subcommand)]
@@ -335,6 +356,26 @@ async fn run(cli: Cli) -> anyhow::Result<Value> {
             Ok(json!({"ok": true, "bind": bind}))
         }
         Cmd::SystemCheck => Ok(ops::system_check(&paths)),
+        Cmd::Index { cmd } => match cmd {
+            IndexCmd::Add {
+                url,
+                pin,
+                allow_http,
+            } => Ok(ops::index_add(
+                &mut cat,
+                ops::IndexAddRequest {
+                    url,
+                    pin,
+                    allow_http,
+                    face: Face::Cli,
+                    ingest_root: paths.ingest_root.clone(),
+                },
+            )?),
+            IndexCmd::Pull { id, refresh } => {
+                Ok(ops::index_pull(&mut cat, id.as_deref(), refresh, Face::Cli).await?)
+            }
+            IndexCmd::Ls => Ok(ops::index_ls(&cat)?),
+        },
     }
 }
 

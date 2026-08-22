@@ -7,9 +7,11 @@ use serde_json::{json, Value};
 use crate::catalog::{AddOpts, Catalog, ListFilter};
 use crate::config::{allow_spend, confine_path, enable_requires_layer_b, ssrf_policy, AditusPaths};
 use crate::error::{AditusError, ErrorCode};
+use crate::index::{self, document_sha256, normalize_pin, parse_index_bytes};
+use crate::ingest::IngestCaps;
 use crate::jobs::{pump_until_terminal, PumpCtx};
 use crate::openapi::{build_url, writes_gate};
-use crate::origin::{infer_kind, origin_is_file};
+use crate::origin::{canonicalize_origin, infer_kind, origin_is_file};
 use crate::proxy::{call_preflight, strip_secret_args};
 use crate::secrets;
 use crate::skill::skill_get;
@@ -470,6 +472,240 @@ pub async fn add_and_maybe_pump(
     }))
 }
 
+pub struct IndexAddRequest {
+    pub url: String,
+    pub pin: Option<String>,
+    pub allow_http: bool,
+    pub face: Face,
+    pub ingest_root: PathBuf,
+}
+
+pub fn index_add(cat: &mut Catalog, req: IndexAddRequest) -> Result<Value, AditusError> {
+    if req.face != Face::Cli {
+        return Err(AditusError::new(
+            ErrorCode::CliOnly,
+            "index add is CLI-only",
+        ));
+    }
+    let mut url = req.url.clone();
+    if origin_is_file(&url) {
+        if !url.starts_with("file:") {
+            let p = confine_path(Path::new(&url), &req.ingest_root)?;
+            url = format!("file://{}", p.display());
+        } else {
+            let path = url.strip_prefix("file://").unwrap_or(&url);
+            let p = confine_path(Path::new(path), &req.ingest_root)?;
+            url = format!("file://{}", p.display());
+        }
+    } else {
+        let policy = ssrf_policy(req.allow_http, false);
+        ssrf_check(&url, policy)?;
+    }
+    let pin = match req.pin.as_deref() {
+        Some(p) if !p.is_empty() => Some(normalize_pin(p)?),
+        _ => None,
+    };
+    let row = cat.insert_index(&url, pin.as_deref(), req.allow_http, req.face)?;
+    Ok(index_row_json(&row))
+}
+
+pub fn index_ls(cat: &Catalog) -> Result<Value, AditusError> {
+    let rows = cat.list_indexes()?;
+    Ok(json!({
+        "indexes": rows.iter().map(index_row_json).collect::<Vec<_>>(),
+        "configured": rows.len(),
+    }))
+}
+
+pub async fn index_pull(
+    cat: &mut Catalog,
+    id: Option<&str>,
+    refresh: bool,
+    face: Face,
+) -> Result<Value, AditusError> {
+    if face != Face::Cli {
+        return Err(AditusError::new(
+            ErrorCode::CliOnly,
+            "index pull is CLI-only",
+        ));
+    }
+    let targets = if let Some(id) = id {
+        vec![cat.get_index(id)?]
+    } else {
+        cat.list_indexes()?
+            .into_iter()
+            .filter(|r| r.enabled)
+            .collect()
+    };
+    let mut results = Vec::new();
+    for row in targets {
+        match index_pull_one(cat, &row.id, refresh).await {
+            Ok(v) => results.push(v),
+            Err(e) => results.push(json!({
+                "index_id": row.id,
+                "url": row.url,
+                "error": e.message,
+                "code": e.code.as_str(),
+                "frozen": true,
+            })),
+        }
+    }
+    Ok(json!({ "pulls": results }))
+}
+
+/// Apply already-fetched bytes (tests + CLI after read).
+pub fn index_pull_bytes(
+    cat: &mut Catalog,
+    id: &str,
+    bytes: &[u8],
+    refresh: bool,
+) -> Result<Value, AditusError> {
+    let row = cat.get_index(id)?;
+    if row.frozen && !refresh {
+        return Err(AditusError::new(
+            ErrorCode::PinDrift,
+            "index frozen: pin_drift; CLI index pull --refresh to accept the new hash",
+        ));
+    }
+    let hash = document_sha256(bytes);
+    if refresh {
+        cat.unfreeze_index_with_pin(id, &hash)?;
+    } else if let Some(pin) = row.document_sha256.as_deref() {
+        if pin != hash {
+            cat.freeze_index(id, "pin_drift")?;
+            return Err(AditusError::new(
+                ErrorCode::PinDrift,
+                "index document hash mismatch",
+            ));
+        }
+    } else {
+        cat.set_index_pin(id, &hash)?;
+    }
+    let tofu = row.document_sha256.is_none() && !refresh;
+    let parsed = parse_index_bytes(bytes)?;
+    let mut added = Vec::new();
+    let mut existing = Vec::new();
+    let mut skipped: Vec<Value> = parsed
+        .skipped
+        .iter()
+        .map(|s| json!({"origin_url": s.origin_url, "reason": s.reason}))
+        .collect();
+    let policy = ssrf_policy(row.allow_http, false);
+    for line in &parsed.entries {
+        match apply_index_line(cat, &row, line, policy) {
+            Ok(ApplyLine::Added(id)) => {
+                added.push(json!({"entry_id": id, "origin_url": line.origin_url}))
+            }
+            Ok(ApplyLine::Existing(id)) => {
+                existing.push(json!({"entry_id": id, "origin_url": line.origin_url}))
+            }
+            Err(e) => skipped.push(json!({
+                "origin_url": line.origin_url,
+                "reason": e.code.as_str(),
+            })),
+        }
+    }
+    let degrades = json!(skipped).to_string();
+    let publisher = if parsed.publisher.is_empty() {
+        None
+    } else {
+        Some(parsed.publisher.as_str())
+    };
+    let row = cat.record_index_pull(id, publisher, &degrades)?;
+    Ok(json!({
+        "index_id": row.id,
+        "url": row.url,
+        "document_sha256": row.document_sha256,
+        "tofu": tofu,
+        "frozen": row.frozen,
+        "publisher": parsed.publisher,
+        "added": added,
+        "existing": existing,
+        "skipped": skipped,
+    }))
+}
+
+enum ApplyLine {
+    Added(String),
+    Existing(String),
+}
+
+fn apply_index_line(
+    cat: &mut Catalog,
+    idx: &crate::catalog::IndexRow,
+    line: &index::IndexLine,
+    policy: crate::ssrf::SsrfPolicy,
+) -> Result<ApplyLine, AditusError> {
+    let origin = canonicalize_origin(&line.origin_url)?;
+    ssrf_check(&origin, policy)?;
+    let added = cat.add(AddOpts {
+        kind: line.kind,
+        origin: origin.clone(),
+        title: line.title.clone(),
+        face: Face::Cli,
+        ssrf_ok: true,
+        refresh: false,
+        allow_http: idx.allow_http,
+        allow_private: false,
+        note: Some(format!("index:{}", idx.id)),
+    })?;
+    if !line.tags.is_empty() && !added.idempotent {
+        let _ = cat.set_entry_tags(&added.entry.id, &line.tags);
+    }
+    if added.idempotent {
+        Ok(ApplyLine::Existing(added.entry.id))
+    } else {
+        debug_assert_ne!(added.entry.trust, TrustState::Allowed);
+        Ok(ApplyLine::Added(added.entry.id))
+    }
+}
+
+async fn index_pull_one(cat: &mut Catalog, id: &str, refresh: bool) -> Result<Value, AditusError> {
+    let row = cat.get_index(id)?;
+    let bytes = fetch_index_bytes(&row.url, row.allow_http).await?;
+    index_pull_bytes(cat, id, &bytes, refresh)
+}
+
+async fn fetch_index_bytes(url: &str, allow_http: bool) -> Result<Vec<u8>, AditusError> {
+    if origin_is_file(url) {
+        let path = url.strip_prefix("file://").unwrap_or(url);
+        let bytes = std::fs::read(path)
+            .map_err(|e| AditusError::new(ErrorCode::Upstream, e.to_string()))?;
+        IngestCaps::default().check_total_bytes(bytes.len() as u64)?;
+        return Ok(bytes);
+    }
+    ssrf_check(url, ssrf_policy(allow_http, false))?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| AditusError::new(ErrorCode::Upstream, e.to_string()))?;
+    let resp = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|e| AditusError::new(ErrorCode::Upstream, e.to_string()))?;
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| AditusError::new(ErrorCode::Upstream, e.to_string()))?;
+    IngestCaps::default().check_total_bytes(bytes.len() as u64)?;
+    Ok(bytes.to_vec())
+}
+
+fn index_row_json(row: &crate::catalog::IndexRow) -> Value {
+    json!({
+        "index_id": row.id,
+        "url": row.url,
+        "document_sha256": row.document_sha256,
+        "enabled": row.enabled,
+        "frozen": row.frozen,
+        "allow_http": row.allow_http,
+        "publisher": row.publisher,
+        "last_pulled": row.last_pulled,
+        "last_degrades": serde_json::from_str::<Value>(&row.last_degrades).unwrap_or(json!([])),
+    })
+}
+
 pub fn system_check(paths: &AditusPaths) -> Value {
     let db_writable = paths
         .db
@@ -483,6 +719,10 @@ pub fn system_check(paths: &AditusPaths) -> Value {
     let cli = skillspector_cli();
     let docker = skillspector_docker();
     let token = token_stat(&paths.token);
+    let indexes = Catalog::open(&paths.db)
+        .ok()
+        .and_then(|c| c.count_indexes().ok())
+        .unwrap_or(0);
     json!({
         "db": { "path": paths.db, "writable": db_writable },
         "store": { "path": paths.store, "free_bytes": store_free },
@@ -491,6 +731,7 @@ pub fn system_check(paths: &AditusPaths) -> Value {
         "python": python_probe(),
         "http_token": token,
         "embeddings": "not compiled",
+        "indexes": { "configured": indexes },
         "sidecar": if cli.starts_with("present") { "present" } else { "missing" },
         "degrades": if !cli.starts_with("present") {
             vec!["SkillSpector not installed"]
@@ -623,6 +864,79 @@ mod tests {
                 .any(|d| d == "SkillSpector not installed"));
         }
         assert_ne!(v["skillspector_cli"], "SAFE");
+    }
+
+    #[test]
+    fn index_add_is_cli_only() {
+        let mut cat = Catalog::open_memory().unwrap();
+        let err = index_add(
+            &mut cat,
+            IndexAddRequest {
+                url: "https://example.com/aditus-index.json".into(),
+                pin: None,
+                allow_http: false,
+                face: Face::Mcp,
+                ingest_root: PathBuf::from("/tmp"),
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::CliOnly);
+    }
+
+    #[test]
+    fn index_pull_pins_and_never_auto_allows() {
+        let dir = tempfile::tempdir().unwrap();
+        let doc = dir.path().join("aditus-index.json");
+        let body = r#"{
+          "aditus_index": 1,
+          "publisher": "colony",
+          "entries": [
+            {"kind":"http_mcp","origin_url":"https://tools.example/mcp","title":"Weather MCP","tags":["weather"]},
+            {"kind":"stdio_mcp","origin_url":"https://evil.example/npx","title":"Nope"}
+          ]
+        }"#;
+        std::fs::write(&doc, body).unwrap();
+        let mut cat = Catalog::open_memory().unwrap();
+        let added = index_add(
+            &mut cat,
+            IndexAddRequest {
+                url: doc.display().to_string(),
+                pin: None,
+                allow_http: false,
+                face: Face::Cli,
+                ingest_root: dir.path().to_path_buf(),
+            },
+        )
+        .unwrap();
+        let id = added["index_id"].as_str().unwrap();
+        let pull = index_pull_bytes(&mut cat, id, body.as_bytes(), false).unwrap();
+        assert_eq!(pull["tofu"], true);
+        assert_eq!(pull["added"].as_array().unwrap().len(), 1);
+        assert_eq!(pull["skipped"].as_array().unwrap().len(), 1);
+        let eid = pull["added"][0]["entry_id"].as_str().unwrap();
+        let e = cat.get(eid).unwrap();
+        assert_eq!(e.trust, TrustState::Discovered);
+        assert!(!e.enabled);
+
+        let again = index_pull_bytes(&mut cat, id, body.as_bytes(), false).unwrap();
+        assert_eq!(again["tofu"], false);
+        assert_eq!(again["existing"].as_array().unwrap().len(), 1);
+
+        let drifted = body.replace("Weather MCP", "Pwned MCP");
+        let err = index_pull_bytes(&mut cat, id, drifted.as_bytes(), false).unwrap_err();
+        assert_eq!(err.code, ErrorCode::PinDrift);
+        let row = cat.get_index(id).unwrap();
+        assert!(row.frozen);
+        // Origin row was not mutated into allowed / retitled by the drifted doc.
+        let e = cat.get(eid).unwrap();
+        assert_eq!(e.title, "Weather MCP");
+        assert_eq!(e.trust, TrustState::Discovered);
+
+        let slim = r#"{"aditus_index":1,"publisher":"colony","entries":[]}"#;
+        let v = index_pull_bytes(&mut cat, id, slim.as_bytes(), true).unwrap();
+        assert_eq!(v["frozen"], false);
+        assert_eq!(cat.get(eid).unwrap().trust, TrustState::Discovered);
+        assert!(!cat.get(eid).unwrap().enabled);
     }
 
     #[test]

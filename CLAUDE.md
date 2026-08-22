@@ -8,7 +8,7 @@
 Bootstrapped 2026-08-21 from Launchpad-RS. House conventions:
 `~/Projects/Launchpad-RS/` — load a doc from there when you need the detail behind a rule.
 
-**Read `docs/CHARTER.md` before any non-trivial change — its decisions log (D1–D31) is
+**Read `docs/CHARTER.md` before any non-trivial change — its decisions log (D1–D32) is
 binding.** Amend it with a dated entry when a decision changes, never silently. Where the
 charter and this file disagree, the charter wins.
 
@@ -35,7 +35,7 @@ crates/
   aditus-cli/     # clap CLI (S6) — binary name: aditus
   aditus-api/     # axum REST + lean HTMX (S8) — bind 127.0.0.1:8797
 docs/design.md    # THE contract
-docs/CHARTER.md   # binding decisions D1–D31
+docs/CHARTER.md   # binding decisions D1–D32
 docs/post-v1.md   # post-v1 plan-of-record (index, stdio jail, WASM)
 BACKLOG.md        # slice ledger S0–S8 + post-v1 parking
 ```
@@ -49,7 +49,7 @@ exec skill scripts “ahead of the plan.”
 
 ## Locked decisions
 
-The load-bearing summary; **`docs/CHARTER.md` D1–D31 is the binding long form.**
+The load-bearing summary; **`docs/CHARTER.md` D1–D32 is the binding long form.**
 **Locked means locked — do not re-litigate mid-session; amend deliberately, with a date.**
 
 - **Language**: Rust — one Cargo workspace, every binary in it
