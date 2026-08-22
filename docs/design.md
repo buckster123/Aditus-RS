@@ -681,10 +681,11 @@ pub enum Recommendation { Safe, Caution, DoNotInstall, Incomplete }
 
 `Recommendation::Incomplete` is **ours**; SkillSpector does not emit it. Map their `SAFE|CAUTION|DO_NOT_INSTALL` when Layer B ran; otherwise `Incomplete`.
 
-### Schema (v1 + v2 indexes + v3 stdio_cmds)
+### Schema (v1 + v2 indexes + v3 stdio_cmds + v4 pack_integrity)
 
 Complete S1 migration. `user_version = 1` at S1. **v2** (P-Index) adds `indexes`.
-**v3** (P-Stdio) adds `stdio_cmds`. Greenfield applies the full `schema.sql`.
+**v3** (P-Stdio) adds `stdio_cmds`. **v4** (PV-4) adds `stdio_cmds.pack_integrity`.
+Greenfield applies the full `schema.sql`.
 
 ```sql
 CREATE TABLE entries (
@@ -816,7 +817,8 @@ CREATE TABLE stdio_cmds (
   runtime          TEXT NOT NULL,          -- node|python|binary
   entrypoint       TEXT NOT NULL,
   spawn_dir        TEXT NOT NULL,
-  runtime_version  TEXT
+  runtime_version  TEXT,
+  pack_integrity   TEXT                 -- SRI for PV-4 fetch; null for local path
 );
 
 -- P-Index (user_version = 2). Not an entries.kind — aditus_call refuses these.
@@ -939,6 +941,7 @@ aditus search <q>
 aditus add <src> [--kind http_mcp|openapi|skill|stdio_mcp] [--git-ref] [--refresh]
          [--server URL] [--allow-http] [--allow-private] [--async]
          [--runtime node|python|binary]
+         [--pin sha512-…|sha256:…]   # required for npm:/pypi:/archive stdio fetch
 aditus scan <id> [--llm] [--docker] [--refresh] [--async]
 aditus inspect <id>
 aditus allow <id>

@@ -3,6 +3,7 @@
 use url::Url;
 
 use crate::error::{AditusError, ErrorCode};
+use crate::pack::is_pack_src;
 use crate::types::ArtifactKind;
 
 /// Lowercase host, strip default ports, strip trailing slash. Scheme is kept
@@ -11,6 +12,13 @@ pub fn canonicalize_origin(raw: &str) -> Result<String, AditusError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Err(AditusError::new(ErrorCode::InvalidOrigin, "empty origin"));
+    }
+    if is_pack_src(trimmed) && (trimmed.starts_with("npm:") || trimmed.starts_with("pypi:")) {
+        return crate::pack::parse_spec(trimmed).map(|s| match s {
+            crate::pack::PackSpec::Npm { name, version } => format!("npm:{name}@{version}"),
+            crate::pack::PackSpec::Pypi { name, version } => format!("pypi:{name}=={version}"),
+            crate::pack::PackSpec::Http { url, .. } => url,
+        });
     }
     let url = Url::parse(trimmed)
         .map_err(|e| AditusError::new(ErrorCode::InvalidOrigin, format!("not a URL: {e}")))?;
@@ -56,13 +64,18 @@ pub fn canonicalize_origin(raw: &str) -> Result<String, AditusError> {
 }
 
 pub fn origin_is_file(raw: &str) -> bool {
+    if is_pack_src(raw) {
+        return false;
+    }
     raw.starts_with("file:") || (!raw.contains("://") && !raw.starts_with("http"))
 }
 
 /// Cheap URL-shape guess for `kind=auto`. Worker still fail-closes on mismatch.
 pub fn infer_kind(raw: &str) -> ArtifactKind {
     let l = raw.to_ascii_lowercase();
-    if l.ends_with(".json")
+    if is_pack_src(raw) {
+        ArtifactKind::StdioMcp
+    } else if l.ends_with(".json")
         || l.ends_with(".yaml")
         || l.ends_with(".yml")
         || l.contains("openapi")
@@ -112,6 +125,8 @@ mod tests {
         assert!(origin_is_file("file:///tmp/x"));
         assert!(origin_is_file("/tmp/x"));
         assert!(!origin_is_file("https://ex.com"));
+        assert!(!origin_is_file("npm:@a/b@1.0.0"));
+        assert!(!origin_is_file("pypi:foo==1.0.0"));
     }
 
     #[test]
@@ -125,6 +140,11 @@ mod tests {
             ArtifactKind::Skill
         );
         assert_eq!(infer_kind("https://mcp.example/sse"), ArtifactKind::HttpMcp);
+        assert_eq!(infer_kind("npm:@x/y@1.0.0"), ArtifactKind::StdioMcp);
+        assert_eq!(
+            infer_kind("https://registry.npmjs.org/x/-/x-1.0.0.tgz"),
+            ArtifactKind::StdioMcp
+        );
     }
 
     #[test]

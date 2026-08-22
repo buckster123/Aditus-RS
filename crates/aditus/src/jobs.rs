@@ -50,7 +50,7 @@ pub async fn pump_once(cat: &mut Catalog, ctx: &PumpCtx) -> Result<bool, AditusE
         ArtifactKind::Skill => pump_skill(cat, &entry, &job, ctx, policy).await,
         ArtifactKind::Openapi => pump_openapi(cat, &entry, &job, policy).await,
         ArtifactKind::HttpMcp => pump_http_mcp(cat, &entry, &job, policy).await,
-        ArtifactKind::StdioMcp => pump_stdio(cat, &entry, &job, ctx).await,
+        ArtifactKind::StdioMcp => pump_stdio(cat, &entry, &job, ctx, policy).await,
     };
     match res {
         Ok(()) => {
@@ -236,11 +236,37 @@ async fn pump_stdio(
     entry: &crate::catalog::Entry,
     job: &crate::catalog::ScanJob,
     ctx: &PumpCtx,
+    policy: SsrfPolicy,
 ) -> Result<(), AditusError> {
     crate::jail::spawn_preflight()?;
-    let cmd = cat
+    let mut cmd = cat
         .get_stdio_cmd(&entry.id)?
         .ok_or_else(|| AditusError::new(ErrorCode::NotFound, "stdio_cmd missing"))?;
+    if let Some(pin) = cmd.pack_integrity.clone() {
+        let dest = ctx.store.join("stdio").join(&entry.id);
+        let landed =
+            crate::pack::fetch_and_extract(&entry.origin_url, &pin, &dest, ctx.caps, policy)
+                .await?;
+        let rt: crate::stdio::StdioRuntime = cmd.runtime.parse()?;
+        let spec = crate::stdio::resolve_spec(&landed.root, Some(rt))?;
+        cat.set_stdio_cmd(
+            &entry.id,
+            spec.runtime.as_str(),
+            &spec.entrypoint.display().to_string(),
+            &spec.spawn_dir.display().to_string(),
+            None,
+            Some(&pin),
+        )?;
+        cmd = cat
+            .get_stdio_cmd(&entry.id)?
+            .ok_or_else(|| AditusError::new(ErrorCode::NotFound, "stdio_cmd missing"))?;
+    }
+    if cmd.spawn_dir.is_empty() {
+        return Err(AditusError::new(
+            ErrorCode::NotFound,
+            "stdio_cmd missing spawn_dir",
+        ));
+    }
     let spec = crate::stdio::StdioSpec {
         runtime: cmd.runtime.parse()?,
         entrypoint: PathBuf::from(&cmd.entrypoint),

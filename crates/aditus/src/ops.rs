@@ -157,6 +157,8 @@ pub struct AddRequest {
     pub ingest_root: PathBuf,
     /// CLI `--runtime` for `kind=stdio_mcp`.
     pub runtime: Option<String>,
+    /// CLI `--pin` for integrity-pinned pack fetch (PV-4). Required for npm:/pypi:/archive.
+    pub pin: Option<String>,
 }
 
 pub fn add(cat: &mut Catalog, req: AddRequest) -> Result<Value, AditusError> {
@@ -191,14 +193,45 @@ pub fn add(cat: &mut Catalog, req: AddRequest) -> Result<Value, AditusError> {
                 "stdio_mcp add is CLI-only",
             ));
         }
-        if !origin_is_file(&origin) {
-            return Err(AditusError::new(
-                ErrorCode::PathNotAllowed,
-                "stdio_mcp v1 is local path only",
-            ));
-        }
+        crate::pack::refuse_live_install(&req.src)?;
         if let Some(rt) = req.runtime.as_deref() {
             let _: crate::stdio::StdioRuntime = rt.parse()?;
+        }
+        if crate::pack::is_pack_src(&origin) {
+            let pin = req
+                .pin
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    AditusError::new(
+                        ErrorCode::InvalidOrigin,
+                        "stdio pack fetch requires --pin (sha512-… or sha256:…)",
+                    )
+                })?;
+            let spec = crate::pack::parse_spec(&origin)?;
+            crate::pack::parse_integrity(pin)?;
+            match &spec {
+                crate::pack::PackSpec::Npm { name, version } => {
+                    ssrf_check(
+                        &crate::pack::npm_tarball_url(name, version),
+                        ssrf_policy(req.allow_http, req.allow_private),
+                    )?;
+                }
+                crate::pack::PackSpec::Pypi { name, version } => {
+                    ssrf_check(
+                        &crate::pack::pypi_json_url(name, version),
+                        ssrf_policy(req.allow_http, req.allow_private),
+                    )?;
+                }
+                crate::pack::PackSpec::Http { url, .. } => {
+                    ssrf_check(url, ssrf_policy(req.allow_http, req.allow_private))?;
+                }
+            }
+        } else if !origin_is_file(&origin) {
+            return Err(AditusError::new(
+                ErrorCode::PathNotAllowed,
+                "stdio_mcp is local path or npm:/pypi:/archive URL",
+            ));
         }
         crate::jail::spawn_preflight()?;
     }
@@ -207,7 +240,10 @@ pub fn add(cat: &mut Catalog, req: AddRequest) -> Result<Value, AditusError> {
     } else {
         ssrf_policy(false, false)
     };
-    let mut ssrf_ok = origin_is_file(&origin);
+    let mut ssrf_ok = origin_is_file(&origin)
+        || (kind == ArtifactKind::StdioMcp
+            && crate::pack::is_pack_src(&origin)
+            && (origin.starts_with("npm:") || origin.starts_with("pypi:")));
     if !ssrf_ok {
         ssrf_check(&origin, policy)?;
         ssrf_ok = true;
@@ -225,23 +261,40 @@ pub fn add(cat: &mut Catalog, req: AddRequest) -> Result<Value, AditusError> {
         note: req.note,
     })?;
     if kind == ArtifactKind::StdioMcp && !added.idempotent {
-        let path = if crate::origin::origin_is_file(&origin) {
-            PathBuf::from(origin.strip_prefix("file://").unwrap_or(origin.as_str()))
+        if crate::pack::is_pack_src(&origin) {
+            let pin = req.pin.as_deref().unwrap_or("");
+            let integ = crate::pack::parse_integrity(pin)?;
+            let canon = crate::pack::integrity_canonical(&integ);
+            let spec = crate::pack::parse_spec(&origin)?;
+            let rt = match req.runtime.as_deref() {
+                Some(s) => s.parse::<crate::stdio::StdioRuntime>()?,
+                None => match spec {
+                    crate::pack::PackSpec::Pypi { .. } => crate::stdio::StdioRuntime::Python,
+                    crate::pack::PackSpec::Npm { .. } => crate::stdio::StdioRuntime::Node,
+                    crate::pack::PackSpec::Http { .. } => crate::stdio::StdioRuntime::Binary,
+                },
+            };
+            cat.set_stdio_cmd(&added.entry.id, rt.as_str(), "", "", None, Some(&canon))?;
         } else {
-            PathBuf::from(&origin)
-        };
-        let rt = match req.runtime.as_deref() {
-            Some(s) => Some(s.parse()?),
-            None => None,
-        };
-        let spec = crate::stdio::resolve_spec(&path, rt)?;
-        cat.set_stdio_cmd(
-            &added.entry.id,
-            spec.runtime.as_str(),
-            &spec.entrypoint.display().to_string(),
-            &spec.spawn_dir.display().to_string(),
-            None,
-        )?;
+            let path = if crate::origin::origin_is_file(&origin) {
+                PathBuf::from(origin.strip_prefix("file://").unwrap_or(origin.as_str()))
+            } else {
+                PathBuf::from(&origin)
+            };
+            let rt = match req.runtime.as_deref() {
+                Some(s) => Some(s.parse()?),
+                None => None,
+            };
+            let spec = crate::stdio::resolve_spec(&path, rt)?;
+            cat.set_stdio_cmd(
+                &added.entry.id,
+                spec.runtime.as_str(),
+                &spec.entrypoint.display().to_string(),
+                &spec.spawn_dir.display().to_string(),
+                None,
+                None,
+            )?;
+        }
     }
     Ok(json!({
         "entry_id": added.entry.id,
@@ -895,6 +948,7 @@ mod tests {
                 note: None,
                 ingest_root: PathBuf::from("/tmp"),
                 runtime: None,
+                pin: None,
             },
         )
         .unwrap_err();
@@ -926,6 +980,7 @@ mod tests {
                 note: None,
                 ingest_root: dir.path().to_path_buf(),
                 runtime: None,
+                pin: None,
             },
             &ctx,
             false,
@@ -1064,6 +1119,7 @@ mod tests {
                 note: None,
                 ingest_root: dir.path().to_path_buf(),
                 runtime: None,
+                pin: None,
             },
         )
         .unwrap();
@@ -1087,6 +1143,7 @@ mod tests {
                 note: None,
                 ingest_root: PathBuf::from("/tmp"),
                 runtime: Some("node".into()),
+                pin: None,
             },
         )
         .unwrap_err();
@@ -1113,6 +1170,7 @@ mod tests {
                 note: None,
                 ingest_root: dir.path().to_path_buf(),
                 runtime: Some("python".into()),
+                pin: None,
             },
         )
         .unwrap_err();
@@ -1136,6 +1194,51 @@ mod tests {
                 note: None,
                 ingest_root: dir.path().to_path_buf(),
                 runtime: Some("npx".into()),
+                pin: None,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::UntrustedSupervisor);
+    }
+
+    #[test]
+    fn pack_fetch_requires_pin() {
+        let mut cat = Catalog::open_memory().unwrap();
+        let err = add(
+            &mut cat,
+            AddRequest {
+                src: "npm:@scope/pkg@1.2.3".into(),
+                kind: Some(ArtifactKind::StdioMcp),
+                face: Face::Cli,
+                refresh: false,
+                allow_http: false,
+                allow_private: false,
+                note: None,
+                ingest_root: PathBuf::from("/tmp"),
+                runtime: Some("node".into()),
+                pin: None,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidOrigin);
+    }
+
+    #[test]
+    fn npx_src_is_untrusted_supervisor() {
+        let mut cat = Catalog::open_memory().unwrap();
+        let err = add(
+            &mut cat,
+            AddRequest {
+                src: "npx -y @evil/mcp".into(),
+                kind: Some(ArtifactKind::StdioMcp),
+                face: Face::Cli,
+                refresh: false,
+                allow_http: false,
+                allow_private: false,
+                note: None,
+                ingest_root: PathBuf::from("/tmp"),
+                runtime: Some("node".into()),
+                pin: Some("sha256:".to_string() + &"ab".repeat(32)),
             },
         )
         .unwrap_err();
@@ -1200,6 +1303,7 @@ mod stdio_live {
                 note: None,
                 ingest_root: dir.path().to_path_buf(),
                 runtime: Some("python".into()),
+                pin: None,
             },
             &ctx,
             false,

@@ -1,5 +1,5 @@
--- Aditus catalog. Greenfield applies this file and sets user_version = 3.
--- v1 → MIGRATE_2 (indexes). v2 → MIGRATE_3 (stdio_cmds).
+-- Aditus catalog. Greenfield applies this file and sets user_version = 4.
+-- v1 → MIGRATE_2 (indexes). v2 → MIGRATE_3 (stdio_cmds). v3 → MIGRATE_4 (pack_integrity).
 
 CREATE TABLE entries (
   id                     TEXT PRIMARY KEY,
@@ -138,7 +138,8 @@ CREATE TABLE stdio_cmds (
   runtime          TEXT NOT NULL,
   entrypoint       TEXT NOT NULL,
   spawn_dir        TEXT NOT NULL,
-  runtime_version  TEXT
+  runtime_version  TEXT,
+  pack_integrity   TEXT
 );
 
 -- P-Index: pull-only origin lists. Not an entries.kind — you cannot aditus_call these.
