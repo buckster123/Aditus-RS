@@ -6,6 +6,8 @@
 >
 > Wire/API/schema: [`design.md`](design.md). Provenance: [`PRD.md`](PRD.md)
 > (locked 2026-08-21, rev 4 + OQ lock). After S0, this file + design supersede the PRD.
+> Post-v1 first three tracks: [`post-v1.md`](post-v1.md) (plan-of-record 2026-08-22;
+> does not amend D1–D31 until a slice lands).
 
 ## What this is
 
@@ -133,9 +135,13 @@ Each with the reason, so a future reader knows it was a decision and not an over
 
 **Out of v1, honestly deferred** (from post-v1 parking)
 
-- WASM skill-script jail (landlock/bubblewrap)
-- Untrusted **local stdio MCP** in a locked-down jail (the `npx` vector)
-- Remote index federation
+Plan-of-record for the first three: [`post-v1.md`](post-v1.md) (2026-08-22).
+Un-mixes the old “WASM (landlock/bubblewrap)” bullet. Build order: index →
+jail+stdio → WASM components. D3/D9/D10 stay in force until those slices land.
+
+- WASM skill-script jail → **P-WASM**: `tools/*.wasm` in wasmtime; native scripts still never-exec
+- Untrusted **local stdio MCP** in a locked-down jail (the `npx` vector) → **P-Stdio** + **P-Jail**
+- Remote index federation → **P-Index**: pull-only JSON + document pin; not a marketplace
 - EE unofficial-API escape hatch (EE repo)
 - Session-scoped dynamic tools in **agentd** (ApexOS-RS)
 - Layer B LLM via colony model (still spend-gated)
@@ -216,6 +222,7 @@ Checkable, not vanity. Full list in the PRD; S0 does not implement them.
 - **2026-08-21 (rev 4)** — Unfreeze is `enable` after clean rescan (`frozen=1` + pins mismatch → `pin_drift`; after `--refresh` → `frozen=0`). `prior_trust=caution|quarantined` clean landing → `caution`. Token file `/etc/aditus/token` 0600 split from `/etc/aditus/env` 0640 knobs; MCP skips `ADITUS_TOKEN`.
 - **2026-08-21 (OQ lock)** — André locked **OQ-1–7 to (a)**: bind `127.0.0.1:8797`; S8 lean HTMX non-blocking for S6; `aditus serve` not required on Pi; accept yolo residual on already-allowed HTTP MCP; Layer B skills-only in v1; `gix` only; `ADITUS_ENABLE_REQUIRES_LAYER_B=0`. D24/D25 already matched (a). Ready for Launchpad S0.
 - **2026-08-21 (S0)** — Launchpad stamp. CHARTER + design split from the locked PRD. Workspace `license = "MIT OR Apache-2.0"`. Banner job `01M0JJSB6ZA71H637PCMSGE96C`. This file + `design.md` supersede `PRD.md`.
+- **2026-08-22 (post-v1 plan)** — First three deferred tracks planned in [`post-v1.md`](post-v1.md). Does **not** amend D3/D9/D10. v1 still never-exec, never-npx, index off. Numbered D32+ appear when a slice opens.
 
 ---
 
