@@ -2,7 +2,7 @@
 //!
 //! Prior art: ApexOS `apexos-confine` (Landlock syscall ABI). This crate does
 //! **not** depend on the ApexOS workspace. `restrict` is one-way on the current
-//! process — P-Stdio will apply it after fork, never inside `aditus-mcp`.
+//! process — P-Stdio applies it after fork via `pre_exec`, never inside `aditus-mcp`.
 
 mod landlock;
 

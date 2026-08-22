@@ -22,7 +22,7 @@ jobs:
       - name: clippy
         run: cargo clippy --workspace -- -D warnings
       - name: clippy (jail feature)
-        run: cargo clippy -p aditus --features jail -- -D warnings
+        run: cargo clippy -p aditus -p aditus-cli -p aditus-mcp --features jail -- -D warnings
       - name: test
         run: cargo test --workspace
       - name: test (jail feature)

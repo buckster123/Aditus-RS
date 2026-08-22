@@ -45,6 +45,7 @@ fn add_skill_req(src: &Path, ingest_root: PathBuf) -> AddRequest {
         allow_private: false,
         note: None,
         ingest_root,
+        runtime: None,
     }
 }
 

@@ -50,6 +50,7 @@ pub async fn pump_once(cat: &mut Catalog, ctx: &PumpCtx) -> Result<bool, AditusE
         ArtifactKind::Skill => pump_skill(cat, &entry, &job, ctx, policy).await,
         ArtifactKind::Openapi => pump_openapi(cat, &entry, &job, policy).await,
         ArtifactKind::HttpMcp => pump_http_mcp(cat, &entry, &job, policy).await,
+        ArtifactKind::StdioMcp => pump_stdio(cat, &entry, &job, ctx).await,
     };
     match res {
         Ok(()) => {
@@ -226,6 +227,64 @@ async fn pump_openapi(
         &imported.spec_sha256,
         crate::openapi::first_usable_server(&imported.servers),
     )?;
+    cat.apply(&entry.id, Event::LayerADone { high, prior })?;
+    Ok(())
+}
+
+async fn pump_stdio(
+    cat: &mut Catalog,
+    entry: &crate::catalog::Entry,
+    job: &crate::catalog::ScanJob,
+    ctx: &PumpCtx,
+) -> Result<(), AditusError> {
+    crate::jail::spawn_preflight()?;
+    let cmd = cat
+        .get_stdio_cmd(&entry.id)?
+        .ok_or_else(|| AditusError::new(ErrorCode::NotFound, "stdio_cmd missing"))?;
+    let spec = crate::stdio::StdioSpec {
+        runtime: cmd.runtime.parse()?,
+        entrypoint: PathBuf::from(&cmd.entrypoint),
+        spawn_dir: PathBuf::from(&cmd.spawn_dir),
+    };
+    let tree = crate::stdio::tree_sha256(&spec.spawn_dir, ctx.caps)?;
+    let report = crate::stdio::scan_tree(&spec.spawn_dir, ctx.caps)?;
+    if entry.trust == TrustState::Discovered {
+        cat.apply(&entry.id, Event::IngestStart)?;
+    }
+    let scratch = ctx.tmp(&format!("stdio-{}", job.id));
+    let (hash, tools) = crate::stdio_client::handshake_once(&spec, &scratch, None, None).await?;
+    let prior = cat.latest_job(&entry.id)?.and_then(|j| j.prior_trust);
+    let high = report.has_high();
+    let rec = if high {
+        Recommendation::DoNotInstall
+    } else {
+        Recommendation::Incomplete
+    };
+    let combined = merge_scans(&report, &SpectorOutcome::Missing);
+    let report_json = scan_report_json(&report, &combined);
+    let report_s = report_json.to_string();
+    cat.record_scan(
+        &entry.id,
+        ScanRow {
+            mode: ScanMode::RustStatic,
+            sidecar: "missing",
+            rec,
+            safe: None,
+            llm_used: false,
+            report_json: &report_s,
+        },
+    )?;
+    let cached: Vec<(String, String, String)> = tools
+        .iter()
+        .map(|t| {
+            let j = json!({"name": t.name, "description": t.description, "inputSchema": t.input_schema});
+            let s = j.to_string();
+            (t.name.clone(), s.clone(), s)
+        })
+        .collect();
+    cat.replace_tools(&entry.id, &cached)?;
+    cat.set_mcp_pins(&entry.id, &hash, "2024-11-05")?;
+    cat.set_skill_pins(&entry.id, None, &tree)?;
     cat.apply(&entry.id, Event::LayerADone { high, prior })?;
     Ok(())
 }

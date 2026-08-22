@@ -27,11 +27,13 @@ mod skill;
 mod slug;
 mod ssrf;
 mod state;
+mod stdio;
+mod stdio_client;
 mod types;
 
 pub use catalog::{
     AddOpts, AddResult, AuditRow, Catalog, Entry, IndexRow, ListFilter, PinRow, ScanJob, ScanRow,
-    ScanSnapshot,
+    ScanSnapshot, StdioCmd,
 };
 pub use config::{confine_path, load_knobs_file, ssrf_policy, AditusPaths};
 pub use error::{AditusError, ErrorCode};
@@ -70,6 +72,7 @@ pub use skill::{
 pub use slug::{slug_from, slug_with_generation};
 pub use ssrf::{is_blocked_ip, same_host, ssrf_check, SsrfPolicy};
 pub use state::{apply, Event, Transition};
+pub use stdio::{infer_runtime, refuse_supervisor, resolve_spec, StdioRuntime, StdioSpec};
 pub use types::{
     ArtifactKind, AuthScheme, EntryView, Face, Finding, FindingId, JobKind, JobStatus,
     Recommendation, ScanMode, Severity, TrustState,

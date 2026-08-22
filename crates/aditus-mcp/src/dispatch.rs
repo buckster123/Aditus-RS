@@ -138,6 +138,7 @@ async fn route(
                     allow_private: false,
                     note: args["note"].as_str().map(str::to_string),
                     ingest_root: paths.ingest_root.clone(),
+                    runtime: None,
                 },
             )
         }

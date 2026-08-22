@@ -14,7 +14,7 @@ use crate::types::{
 };
 
 const SCHEMA: &str = include_str!("schema.sql");
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 const MIGRATE_2: &str = r#"
 CREATE TABLE IF NOT EXISTS indexes (
   id               TEXT PRIMARY KEY,
@@ -30,6 +30,15 @@ CREATE TABLE IF NOT EXISTS indexes (
   last_degrades    TEXT NOT NULL DEFAULT '[]',
   created_at       TEXT NOT NULL,
   updated_at       TEXT NOT NULL
+);
+"#;
+const MIGRATE_3: &str = r#"
+CREATE TABLE IF NOT EXISTS stdio_cmds (
+  entry_id         TEXT PRIMARY KEY REFERENCES entries(id),
+  runtime          TEXT NOT NULL,
+  entrypoint       TEXT NOT NULL,
+  spawn_dir        TEXT NOT NULL,
+  runtime_version  TEXT
 );
 "#;
 
@@ -159,6 +168,15 @@ pub struct IndexRow {
     pub updated_at: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StdioCmd {
+    pub entry_id: String,
+    pub runtime: String,
+    pub entrypoint: String,
+    pub spawn_dir: String,
+    pub runtime_version: Option<String>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ListFilter {
     pub kind: Option<ArtifactKind>,
@@ -189,16 +207,20 @@ impl Catalog {
         let ver: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if ver == 0 {
             conn.execute_batch(SCHEMA)?;
-            conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-        } else if ver == 1 {
-            conn.execute_batch(MIGRATE_2)?;
-            conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-        } else if ver != SCHEMA_VERSION {
+        } else if ver > SCHEMA_VERSION {
             return Err(AditusError::new(
                 ErrorCode::Db,
                 format!("unsupported catalog user_version {ver}"),
             ));
+        } else {
+            if ver < 2 {
+                conn.execute_batch(MIGRATE_2)?;
+            }
+            if ver < 3 {
+                conn.execute_batch(MIGRATE_3)?;
+            }
         }
+        conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(Self { conn })
     }
 
@@ -906,6 +928,47 @@ impl Catalog {
         self.get_index(id)
     }
 
+    pub fn set_stdio_cmd(
+        &mut self,
+        entry_id: &str,
+        runtime: &str,
+        entrypoint: &str,
+        spawn_dir: &str,
+        runtime_version: Option<&str>,
+    ) -> Result<(), AditusError> {
+        self.conn.execute(
+            "INSERT INTO stdio_cmds (entry_id, runtime, entrypoint, spawn_dir, runtime_version)
+             VALUES (?1,?2,?3,?4,?5)
+             ON CONFLICT(entry_id) DO UPDATE SET
+               runtime = excluded.runtime,
+               entrypoint = excluded.entrypoint,
+               spawn_dir = excluded.spawn_dir,
+               runtime_version = excluded.runtime_version",
+            params![entry_id, runtime, entrypoint, spawn_dir, runtime_version],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_stdio_cmd(&self, entry_id: &str) -> Result<Option<StdioCmd>, AditusError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT entry_id, runtime, entrypoint, spawn_dir, runtime_version
+                 FROM stdio_cmds WHERE entry_id = ?1",
+                params![entry_id],
+                |r| {
+                    Ok(StdioCmd {
+                        entry_id: r.get(0)?,
+                        runtime: r.get(1)?,
+                        entrypoint: r.get(2)?,
+                        spawn_dir: r.get(3)?,
+                        runtime_version: r.get(4)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
     pub fn set_entry_tags(&mut self, entry_id: &str, tags: &str) -> Result<(), AditusError> {
         let ts = now_rfc3339();
         self.conn.execute(
@@ -1212,9 +1275,9 @@ mod tests {
     }
 
     #[test]
-    fn schema_version_is_two() {
+    fn schema_version_is_three() {
         let cat = Catalog::open_memory().unwrap();
-        assert_eq!(cat.schema_version().unwrap(), 2);
+        assert_eq!(cat.schema_version().unwrap(), 3);
         assert_eq!(cat.count_indexes().unwrap(), 0);
     }
 

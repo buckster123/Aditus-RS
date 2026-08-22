@@ -127,7 +127,9 @@ pub fn ingest_limit_finding(msg: &str) -> Finding {
 
 pub fn kind_applies(id: FindingId, kind: ArtifactKind) -> bool {
     match id {
-        FindingId::Sc2 | FindingId::HasExecutableScripts => kind == ArtifactKind::Skill,
+        FindingId::Sc2 | FindingId::HasExecutableScripts => {
+            matches!(kind, ArtifactKind::Skill | ArtifactKind::StdioMcp)
+        }
         FindingId::OpenapiCallbacksPresent | FindingId::AuthUnsupported => {
             kind == ArtifactKind::Openapi
         }

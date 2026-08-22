@@ -681,11 +681,10 @@ pub enum Recommendation { Safe, Caution, DoNotInstall, Incomplete }
 
 `Recommendation::Incomplete` is **ours**; SkillSpector does not emit it. Map their `SAFE|CAUTION|DO_NOT_INSTALL` when Layer B ran; otherwise `Incomplete`.
 
-### Schema (v1 + v2 indexes)
+### Schema (v1 + v2 indexes + v3 stdio_cmds)
 
-Complete S1 migration. `user_version = 1` at S1. **v2** (P-Index, 2026-08-22) adds
-the `indexes` side table (`PRAGMA user_version = 2`). Greenfield applies the
-full `schema.sql`. v1 files migrate with `CREATE TABLE indexes`.
+Complete S1 migration. `user_version = 1` at S1. **v2** (P-Index) adds `indexes`.
+**v3** (P-Stdio) adds `stdio_cmds`. Greenfield applies the full `schema.sql`.
 
 ```sql
 CREATE TABLE entries (
@@ -811,6 +810,15 @@ CREATE TABLE audit_events (
   bytes_out  INTEGER
 );
 
+-- P-Stdio (user_version = 3). Aditus-parented local MCP; never an agentd plugin.
+CREATE TABLE stdio_cmds (
+  entry_id         TEXT PRIMARY KEY REFERENCES entries(id),
+  runtime          TEXT NOT NULL,          -- node|python|binary
+  entrypoint       TEXT NOT NULL,
+  spawn_dir        TEXT NOT NULL,
+  runtime_version  TEXT
+);
+
 -- P-Index (user_version = 2). Not an entries.kind — aditus_call refuses these.
 CREATE TABLE indexes (
   id               TEXT PRIMARY KEY,
@@ -928,8 +936,9 @@ Binary: `aditus` (`aditus-cli`).
 
 ```
 aditus search <q>
-aditus add <src> [--kind http_mcp|openapi|skill] [--git-ref] [--refresh]
+aditus add <src> [--kind http_mcp|openapi|skill|stdio_mcp] [--git-ref] [--refresh]
          [--server URL] [--allow-http] [--allow-private] [--async]
+         [--runtime node|python|binary]
 aditus scan <id> [--llm] [--docker] [--refresh] [--async]
 aditus inspect <id>
 aditus allow <id>
@@ -1244,7 +1253,7 @@ Each is a future `docs/gotchas.md` bullet.
 | Zip bomb / huge git | DoS Nano disk | D27 caps fail closed | |
 | MCP session hijack outbound | Stolen `mcp-session-id` | Sessions stay in Aditus process; not logged | |
 | Supply-chain remote index | Poisoned catalog feed | Remote indexes **off** by default; P-Index pin (D32) | Operator skips `--pin` (TOFU) |
-| Untrusted child (stdio MCP) | Same-uid read of token/secrets/`docker.sock` | `aditus-jail` Landlock (D33); feature off → `not_compiled`; no Landlock → `jail_unsupported`. Spawn not hooked until P-Stdio | Same-uid residual; host net for stdio profile |
+| Untrusted child (stdio MCP) | Same-uid read of token/secrets/`docker.sock` | `aditus-jail` Landlock (D33); P-Stdio (D34) spawns after fork via `pre_exec`; feature off → `not_compiled`; no Landlock → `jail_unsupported` | Same-uid residual; host net for stdio profile; CLI disable SIGTERMs via pid file |
 | Layer B SC4 | Dependency names to OSV.dev | Document; `--no-llm` does not stop SC4; optional `ADITUS_SKILLSPECTOR=off` | |
 | MP1 | Persistent skill in soul | D28 | Operator export is their choice |
 | Excessive agency EA2 | Agent self-allows | D6 two-phase: MCP has **no allow**; HTTP `/allow` 401 without token (not in agentd env); enable requires `allowed`; MCP `aditus_scan` on live entries is `already_enabled`; OpenAPI writes need CLI `writes_enabled`; HTTP MCP enable is the write grant | Residual: yolo + already-allowed HTTP MCP = unattended writes (documented opacity). OQ-4. |
