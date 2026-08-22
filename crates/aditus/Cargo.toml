@@ -6,7 +6,12 @@ license.workspace = true
 repository.workspace = true
 description = "Aditus-RS core — catalog, trust machine, and airlock policy"
 
+[features]
+default = []
+jail = ["dep:aditus-jail"]
+
 [dependencies]
+aditus-jail = { path = "../aditus-jail", optional = true }
 chrono.workspace = true
 gix.workspace = true
 regex.workspace = true

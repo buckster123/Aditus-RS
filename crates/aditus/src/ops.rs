@@ -732,6 +732,7 @@ pub fn system_check(paths: &AditusPaths) -> Value {
         "http_token": token,
         "embeddings": "not compiled",
         "indexes": { "configured": indexes },
+        "jail": crate::jail::system_check_fields(),
         "sidecar": if cli.starts_with("present") { "present" } else { "missing" },
         "degrades": if !cli.starts_with("present") {
             vec!["SkillSpector not installed"]
@@ -854,6 +855,14 @@ mod tests {
         let v = system_check(&paths);
         assert_eq!(v["http_token"], "missing");
         assert_eq!(v["embeddings"], "not compiled");
+        assert_eq!(
+            v["jail"]["jail_feature"],
+            if cfg!(feature = "jail") {
+                "compiled"
+            } else {
+                "not compiled"
+            }
+        );
         let side = v["sidecar"].as_str().unwrap();
         assert!(side == "missing" || side == "present", "{v}");
         if side == "missing" {

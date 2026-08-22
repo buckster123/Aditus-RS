@@ -429,7 +429,7 @@ ApexOS-RS changes stay André-glance-merge.
 |----|-------|---------|---------|
 | **PV-0** | `docs: post-v1 plan (index, stdio jail, wasm)` | — | This file + CHARTER/BACKLOG/README pointers. **This PR.** |
 | **PV-1** | `feat: remote index pull + document pin` | PV-0 | `indexes` table; CLI `index add/pull/ls`; pin_drift; never auto-allow; MCP cannot add index. **This slice (D32).** |
-| **PV-2** | `feat: aditus-jail Landlock profiles` | PV-0 | `crates/aditus-jail`; feature `jail`; system-check; red-team FS tests; no spawn API hooked yet |
+| **PV-2** | `feat: aditus-jail Landlock profiles` | PV-0 | `crates/aditus-jail`; feature `jail`; system-check; red-team FS tests; no spawn API hooked yet. **This slice (D33).** |
 | **PV-3** | `feat: kind=stdio_mcp local-path spawn` | PV-2 | New kind; handshake + pin; `aditus_call`; disable kills; refuse `npx`/`uvx`/`pipx` supervisors |
 | **PV-4** | `feat: stdio_mcp integrity-pinned fetch` | PV-3 | Optional `npm pack` / `uvx` with digest; still no `npx -y` |
 | **PV-5** | `feat: wasm skill tools (wasmtime WASI)` | PV-0 | Feature `wasm`; `tools/*.wasm`; `aditus_call` dispatch; native scripts still never-exec |

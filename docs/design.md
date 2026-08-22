@@ -1165,8 +1165,15 @@ Backup: copy `aditus.db` + `store/` + **not** required for secrets if the operat
 | `ADITUS_RATE_PER_MINUTE` | `30` | per entry |
 | `ADITUS_RATE_GLOBAL_PER_MINUTE` | `120` | |
 | `RUST_LOG` | `info` | tracing stderr |
+| `ADITUS_LANDLOCK` | unset | `0`/`off` disables Landlock probe (dev). Untrusted spawn still **refuses**. |
 
 Secrets stay env-file, not world-readable config.toml. Behaviour knobs may persist to `config.toml` and **win on restart** (Launchpad deploy.md) except secrets.
+
+**Jail (D33).** Crate `aditus-jail`, cargo feature `jail` (off by default).
+`system-check.jail.jail_feature` is `compiled` | `not compiled`. `spawn_preflight`
+returns `not_compiled` or `jail_unsupported` — fail closed. `restrict` is for a
+forked child (P-Stdio), never the MCP parent. `ADITUS_LANDLOCK=0` is a probe
+kill switch, not a license to spawn.
 
 agentd MCP tool timeout default **1800s** (`AGENTD_TOOL_RESULT_TIMEOUT_SECS`) — MCP `aditus_add` returns immediately so the turn does not eat that. CLI `add`/`scan` pump until landing unless `--async`. `aditus serve` and `aditus-mcp` pump `scan_jobs` for process lifetime. Layer B runs inside that pump when the job kind is `scan_b`.
 
@@ -1236,7 +1243,8 @@ Each is a future `docs/gotchas.md` bullet.
 | Malicious OpenAPI `servers` / callbacks | SSRF / second origin | D26; ignore callbacks v1 | |
 | Zip bomb / huge git | DoS Nano disk | D27 caps fail closed | |
 | MCP session hijack outbound | Stolen `mcp-session-id` | Sessions stay in Aditus process; not logged | |
-| Supply-chain remote index | Poisoned catalog feed | Remote indexes **off** (D10) | |
+| Supply-chain remote index | Poisoned catalog feed | Remote indexes **off** by default; P-Index pin (D32) | Operator skips `--pin` (TOFU) |
+| Untrusted child (stdio MCP) | Same-uid read of token/secrets/`docker.sock` | `aditus-jail` Landlock (D33); feature off → `not_compiled`; no Landlock → `jail_unsupported`. Spawn not hooked until P-Stdio | Same-uid residual; host net for stdio profile |
 | Layer B SC4 | Dependency names to OSV.dev | Document; `--no-llm` does not stop SC4; optional `ADITUS_SKILLSPECTOR=off` | |
 | MP1 | Persistent skill in soul | D28 | Operator export is their choice |
 | Excessive agency EA2 | Agent self-allows | D6 two-phase: MCP has **no allow**; HTTP `/allow` 401 without token (not in agentd env); enable requires `allowed`; MCP `aditus_scan` on live entries is `already_enabled`; OpenAPI writes need CLI `writes_enabled`; HTTP MCP enable is the write grant | Residual: yolo + already-allowed HTTP MCP = unattended writes (documented opacity). OQ-4. |
