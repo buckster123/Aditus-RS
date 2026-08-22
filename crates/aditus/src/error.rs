@@ -30,6 +30,8 @@ pub enum ErrorCode {
     ToolUnknown,
     RateLimited,
     NotImplemented,
+    NotCompiled,
+    JailUnsupported,
 }
 
 impl ErrorCode {
@@ -60,6 +62,8 @@ impl ErrorCode {
             Self::ToolUnknown => "tool_unknown",
             Self::RateLimited => "rate_limited",
             Self::NotImplemented => "not_implemented",
+            Self::NotCompiled => "not_compiled",
+            Self::JailUnsupported => "jail_unsupported",
         }
     }
 }

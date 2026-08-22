@@ -6,6 +6,7 @@ version = 4
 name = "aditus"
 version = "0.1.0"
 dependencies = [
+ "aditus-jail",
  "chrono",
  "gix",
  "libc",
@@ -56,6 +57,13 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "aditus-jail"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

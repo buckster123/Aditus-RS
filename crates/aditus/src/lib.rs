@@ -12,6 +12,7 @@ mod http_mcp;
 mod http_token;
 mod index;
 mod ingest;
+mod jail;
 mod jobs;
 mod openapi;
 pub mod ops;
@@ -42,6 +43,10 @@ pub use index::{
     INDEX_FORMAT,
 };
 pub use ingest::IngestCaps;
+pub use jail::{
+    feature_compiled as jail_feature_compiled, spawn_preflight,
+    system_check_fields as jail_system_check,
+};
 pub use jobs::{is_terminal, pump_once, pump_until_idle, pump_until_terminal, PumpCtx};
 pub use openapi::{
     build_url, first_usable_server, import_spec, writes_gate, OpenApiImport, OpenApiOp, SpecDialect,

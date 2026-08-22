@@ -39,7 +39,8 @@ real `npx` origin is blocking field use. WASM waits on a `.wasm` author.
 
 - [x] **P-Index** — pull-only JSON origin list + SHA-256 pin; off by default; never auto-allow
   — D32, CLI `index add|pull|ls`, this PR
-- [ ] **P-Jail** — `aditus-jail` Landlock profiles (feature `jail`); compose `apexos-confine` thinking
+- [x] **P-Jail** — `aditus-jail` Landlock profiles (feature `jail`); compose `apexos-confine` thinking
+  — D33, this PR; spawn not hooked (P-Stdio)
 - [ ] **P-Stdio** — `kind=stdio_mcp`, Aditus-parented, no live `npx -y`
 - [ ] **P-WASM** — `tools/*.wasm` in wasmtime; native `*.py`/`*.sh` still never-exec
 - EE unofficial-API escape hatch (EE repo)

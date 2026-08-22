@@ -70,7 +70,7 @@ See [`docs/design.md`](docs/design.md).
 
 | File | What's in it |
 |------|--------------|
-| [`docs/CHARTER.md`](docs/CHARTER.md) | Binding decisions D1–D32, phases, scope fence |
+| [`docs/CHARTER.md`](docs/CHARTER.md) | Binding decisions D1–D33, phases, scope fence |
 | [`docs/design.md`](docs/design.md) | The contract — wire format, API, schema, invariants |
 | [`docs/post-v1.md`](docs/post-v1.md) | Plan-of-record: index, stdio jail, WASM skill tools |
 | [`BACKLOG.md`](BACKLOG.md) | Slice ledger — what's shipped, what's next |
