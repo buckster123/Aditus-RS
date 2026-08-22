@@ -7,7 +7,7 @@
 > Wire/API/schema: [`design.md`](design.md). Provenance: [`PRD.md`](PRD.md)
 > (locked 2026-08-21, rev 4 + OQ lock). After S0, this file + design supersede the PRD.
 > Post-v1 first three tracks: [`post-v1.md`](post-v1.md) (plan-of-record 2026-08-22).
-> D32 = P-Index. D33 = P-Jail. D34 = P-Stdio. Native skill scripts still never-exec (P-WASM).
+> D32 = P-Index. D33 = P-Jail. D34 = P-Stdio. D35 = PV-4 integrity-pinned fetch. Native skill scripts still never-exec (P-WASM).
 
 ## What this is
 
@@ -105,6 +105,8 @@ Be OmniOcular-sharp. Each line is a future-session argument already lost:
 - **D33 — Untrusted children require a compiled Landlock jail (2026-08-22).** Workspace crate `aditus-jail`. Cargo feature `jail` is **off** in the default binary. `spawn_preflight` fails closed with `not_compiled` (feature off) or `jail_unsupported` (no Landlock / `ADITUS_LANDLOCK=0`). Forbidden roots include `/etc/aditus/token`, `/etc/aditus/env`, `/var/lib/aditus/secrets` (parent), `docker.sock`, agentd/cerebro trees. One entry secret file may be granted; the parent secrets dir must not. `restrict` is one-way on the **child** after fork — never applied to `aditus-mcp` / agentd. Bubblewrap is optional, never required. See [`post-v1.md`](post-v1.md) P-Jail. *Why:* same-uid residual; compose `apexos-confine` thinking without an ApexOS workspace dep. *Rules out:* spawning `npx` without this gate; Landlock-on-the-parent; requiring `bwrap` on Nano.
 
 - **D34 — Local stdio MCP is Aditus-parented, never an agentd plugin (2026-08-22).** New kind `stdio_mcp`. CLI-only path ingest. Explicit `--runtime node|python|binary`. Supervisor names `npx`/`uvx`/`pipx`/shells refuse with `untrusted_supervisor`. Spawn applies Landlock in the child after fork (`pre_exec`). `aditus_call` multiplexes NDJSON 2024-11-05. Tree hash + `tools_list_hash` pin; drift freezes and kills the child. Disable/revoke SIGTERM. Default binary (no `jail` feature) refuses add (`not_compiled`). Index documents still skip `stdio_mcp` lines. See [`post-v1.md`](post-v1.md) P-Stdio. *Why:* PRD pain #2; D4/D18. *Rules out:* live `npx -y`; extra `[[plugin]]`; MCP path add.
+
+- **D35 — Stdio pack fetch is integrity-pinned HTTPS, never live `npx` (2026-08-22).** CLI `aditus add npm:name@ver|pypi:name==ver|<archive-url> --kind stdio_mcp --pin sha512-…|sha256:…`. Aditus GETs the tarball/wheel (default npmjs.org / pypi.org, or a SSRF-checked archive URL), verifies the digest, extracts under D27 caps, then the D34 local path. `--pin` is required (no TOFU). Version must be exact (no `latest` / range). Never exec `npm`/`npx`/`uvx`/`pipx`/`npm pack` to fetch or install — no `node_modules` install. Residual: a pack without vendored deps may fail handshake; vendor a tree (D34 path) if you need deps. MCP/API cannot add. See [`post-v1.md`](post-v1.md) PV-4. *Why:* OQ-PV2 (a); supply-chain. *Rules out:* live `npx -y`; `npm ci`; floating tags; TOFU of executable packs.
 
 ---
 
@@ -232,6 +234,7 @@ Checkable, not vanity. Full list in the PRD; S0 does not implement them.
 - **2026-08-22 (D32)** — P-Index lands: pull-only `indexes` table, SHA-256 document pin, CLI `index add|pull|ls`, MCP cannot add. Default binary still has no index URL.
 - **2026-08-22 (D33)** — P-Jail: `aditus-jail` Landlock crate, feature `jail` off by default, fail-closed `spawn_preflight`, no untrusted exec hooked yet.
 - **2026-08-22 (D34)** — P-Stdio: `kind=stdio_mcp`, Aditus-parented jailed child, CLI path + `--runtime`, no `npx`/`uvx`/`pipx`, `aditus_call` NDJSON, pin_drift kills.
+- **2026-08-22 (D35)** — PV-4: integrity-pinned `npm:`/`pypi:`/archive fetch; `--pin` required; still no live `npx -y`; no `npm install`.
 
 ---
 

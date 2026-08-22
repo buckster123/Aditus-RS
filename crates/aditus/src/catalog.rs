@@ -14,7 +14,7 @@ use crate::types::{
 };
 
 const SCHEMA: &str = include_str!("schema.sql");
-const SCHEMA_VERSION: i32 = 3;
+const SCHEMA_VERSION: i32 = 4;
 const MIGRATE_2: &str = r#"
 CREATE TABLE IF NOT EXISTS indexes (
   id               TEXT PRIMARY KEY,
@@ -40,6 +40,9 @@ CREATE TABLE IF NOT EXISTS stdio_cmds (
   spawn_dir        TEXT NOT NULL,
   runtime_version  TEXT
 );
+"#;
+const MIGRATE_4: &str = r#"
+ALTER TABLE stdio_cmds ADD COLUMN pack_integrity TEXT;
 "#;
 
 fn now_rfc3339() -> String {
@@ -175,6 +178,7 @@ pub struct StdioCmd {
     pub entrypoint: String,
     pub spawn_dir: String,
     pub runtime_version: Option<String>,
+    pub pack_integrity: Option<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -218,6 +222,9 @@ impl Catalog {
             }
             if ver < 3 {
                 conn.execute_batch(MIGRATE_3)?;
+            }
+            if ver < 4 {
+                conn.execute_batch(MIGRATE_4)?;
             }
         }
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
@@ -935,16 +942,18 @@ impl Catalog {
         entrypoint: &str,
         spawn_dir: &str,
         runtime_version: Option<&str>,
+        pack_integrity: Option<&str>,
     ) -> Result<(), AditusError> {
         self.conn.execute(
-            "INSERT INTO stdio_cmds (entry_id, runtime, entrypoint, spawn_dir, runtime_version)
-             VALUES (?1,?2,?3,?4,?5)
+            "INSERT INTO stdio_cmds (entry_id, runtime, entrypoint, spawn_dir, runtime_version, pack_integrity)
+             VALUES (?1,?2,?3,?4,?5,?6)
              ON CONFLICT(entry_id) DO UPDATE SET
                runtime = excluded.runtime,
                entrypoint = excluded.entrypoint,
                spawn_dir = excluded.spawn_dir,
-               runtime_version = excluded.runtime_version",
-            params![entry_id, runtime, entrypoint, spawn_dir, runtime_version],
+               runtime_version = excluded.runtime_version,
+               pack_integrity = COALESCE(excluded.pack_integrity, stdio_cmds.pack_integrity)",
+            params![entry_id, runtime, entrypoint, spawn_dir, runtime_version, pack_integrity],
         )?;
         Ok(())
     }
@@ -953,7 +962,7 @@ impl Catalog {
         Ok(self
             .conn
             .query_row(
-                "SELECT entry_id, runtime, entrypoint, spawn_dir, runtime_version
+                "SELECT entry_id, runtime, entrypoint, spawn_dir, runtime_version, pack_integrity
                  FROM stdio_cmds WHERE entry_id = ?1",
                 params![entry_id],
                 |r| {
@@ -963,6 +972,7 @@ impl Catalog {
                         entrypoint: r.get(2)?,
                         spawn_dir: r.get(3)?,
                         runtime_version: r.get(4)?,
+                        pack_integrity: r.get(5)?,
                     })
                 },
             )
@@ -1275,9 +1285,9 @@ mod tests {
     }
 
     #[test]
-    fn schema_version_is_three() {
+    fn schema_version_is_four() {
         let cat = Catalog::open_memory().unwrap();
-        assert_eq!(cat.schema_version().unwrap(), 3);
+        assert_eq!(cat.schema_version().unwrap(), 4);
         assert_eq!(cat.count_indexes().unwrap(), 0);
     }
 

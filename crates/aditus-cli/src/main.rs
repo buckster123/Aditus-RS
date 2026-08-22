@@ -42,6 +42,8 @@ enum Cmd {
         note: Option<String>,
         #[arg(long)]
         runtime: Option<String>,
+        #[arg(long)]
+        pin: Option<String>,
     },
     Scan {
         id: String,
@@ -229,6 +231,7 @@ async fn run(cli: Cli) -> anyhow::Result<Value> {
             r#async,
             note,
             runtime,
+            pin,
         } => {
             let kind = parse_kind(kind)?;
             Ok(ops::add_and_maybe_pump(
@@ -243,6 +246,7 @@ async fn run(cli: Cli) -> anyhow::Result<Value> {
                     note,
                     ingest_root: paths.ingest_root.clone(),
                     runtime,
+                    pin,
                 },
                 &ctx,
                 r#async,

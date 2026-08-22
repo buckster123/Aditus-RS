@@ -17,6 +17,7 @@ mod jobs;
 mod openapi;
 pub mod ops;
 mod origin;
+mod pack;
 mod pin;
 mod proxy;
 mod sanitize;
@@ -54,6 +55,7 @@ pub use openapi::{
     build_url, first_usable_server, import_spec, writes_gate, OpenApiImport, OpenApiOp, SpecDialect,
 };
 pub use origin::{canonicalize_origin, infer_kind, origin_is_file};
+pub use pack::{is_pack_src, parse_integrity, parse_spec, PackSpec};
 pub use pin::{sha256_hex_bytes, spec_sha256, tools_list_hash, ToolPin};
 pub use proxy::{call_preflight, strip_secret_args};
 pub use sanitize::{

@@ -43,6 +43,8 @@ real `npx` origin is blocking field use. WASM waits on a `.wasm` author.
   — D33, this PR; spawn not hooked (P-Stdio)
 - [x] **P-Stdio** — `kind=stdio_mcp`, Aditus-parented, no live `npx -y`
   — D34, this PR; build `--features jail` to spawn
+- [x] **PV-4** — stdio pack fetch with integrity pin (`npm:` / `pypi:` / archive URL)
+  — D35, this PR; `--pin` required; still no live `npx -y`; no `npm install`
 - [ ] **P-WASM** — `tools/*.wasm` in wasmtime; native `*.py`/`*.sh` still never-exec
 - EE unofficial-API escape hatch (EE repo)
 - Session-scoped dynamic tools in agentd (ApexOS-RS)

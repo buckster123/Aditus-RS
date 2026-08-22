@@ -268,6 +268,7 @@ async fn add_entry(State(app): State<App>, Json(body): Json<AddBody>) -> Respons
             note: body.note,
             ingest_root: app.paths.ingest_root.clone(),
             runtime: None,
+            pin: None,
         },
     ) {
         Ok(v) => (StatusCode::ACCEPTED, Json(v)).into_response(),

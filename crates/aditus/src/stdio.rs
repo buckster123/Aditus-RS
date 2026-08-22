@@ -100,6 +100,45 @@ pub struct StdioSpec {
     pub spawn_dir: PathBuf,
 }
 
+fn dir_entrypoint(src: &Path, rt: StdioRuntime) -> Option<PathBuf> {
+    if rt == StdioRuntime::Node {
+        if let Some(p) = package_json_bin(src) {
+            return Some(p);
+        }
+    }
+    let names: &[&str] = match rt {
+        StdioRuntime::Node => &["server.js", "index.js", "dist/index.js", "src/index.js"],
+        StdioRuntime::Python => &["main.py", "server.py", "src/server.py", "src/main.py"],
+        StdioRuntime::Binary => &["server"],
+    };
+    for n in names {
+        let p = src.join(n);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+fn package_json_bin(src: &Path) -> Option<PathBuf> {
+    let v: serde_json::Value =
+        serde_json::from_slice(&fs::read(src.join("package.json")).ok()?).ok()?;
+    let rel = if let Some(s) = v.get("bin").and_then(|b| b.as_str()) {
+        s.to_string()
+    } else if let Some(s) = v
+        .get("bin")
+        .and_then(|b| b.as_object())
+        .and_then(|m| m.values().next())
+        .and_then(|x| x.as_str())
+    {
+        s.to_string()
+    } else {
+        v.get("main")?.as_str()?.to_string()
+    };
+    let p = src.join(rel);
+    p.is_file().then_some(p)
+}
+
 pub fn infer_runtime(path: &Path) -> StdioRuntime {
     match path
         .extension()
@@ -122,19 +161,13 @@ pub fn resolve_spec(src: &Path, runtime: Option<StdioRuntime>) -> Result<StdioSp
     refuse_supervisor(&src.display().to_string())?;
     let (spawn_dir, entrypoint) = if src.is_dir() {
         let rt = runtime.unwrap_or(StdioRuntime::Binary);
-        let candidate = match rt {
-            StdioRuntime::Node => src.join("server.js"),
-            StdioRuntime::Python => src.join("main.py"),
-            StdioRuntime::Binary => src.join("server"),
-        };
-        if candidate.is_file() {
-            (src, candidate)
-        } else {
-            return Err(AditusError::new(
+        let candidate = dir_entrypoint(&src, rt).ok_or_else(|| {
+            AditusError::new(
                 ErrorCode::NotFound,
-                format!("no {} in {}", candidate.display(), src.display()),
-            ));
-        }
+                format!("no entrypoint in {}", src.display()),
+            )
+        })?;
+        (src, candidate)
     } else {
         let dir = src
             .parent()
@@ -238,5 +271,19 @@ mod tests {
         let spec = resolve_spec(&p, None).unwrap();
         assert_eq!(spec.runtime, StdioRuntime::Python);
         assert_eq!(spec.entrypoint, p.canonicalize().unwrap());
+    }
+
+    #[test]
+    fn node_dir_uses_package_json_bin() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("dist")).unwrap();
+        std::fs::write(dir.path().join("dist/index.js"), "1\n").unwrap();
+        std::fs::write(
+            dir.path().join("package.json"),
+            r#"{"bin":{"srv":"dist/index.js"}}"#,
+        )
+        .unwrap();
+        let spec = resolve_spec(dir.path(), Some(StdioRuntime::Node)).unwrap();
+        assert!(spec.entrypoint.ends_with("index.js"));
     }
 }
