@@ -36,11 +36,14 @@ crates/
   aditus-api/     # axum REST + lean HTMX (S8) — bind 127.0.0.1:8797
 docs/design.md    # THE contract
 docs/CHARTER.md   # binding decisions D1–D31
+docs/post-v1.md   # post-v1 plan-of-record (index, stdio jail, WASM)
 BACKLOG.md        # slice ledger S0–S8 + post-v1 parking
 ```
 
 Four-face workspace members: `aditus` (core), `aditus-mcp`, `aditus-cli`, `aditus-api`.
 S7 lives in ApexOS-RS (PR #399). v1 e2e gates: `crates/aditus/tests/success_metrics.rs`.
+Post-v1 next code default: P-Index (`docs/post-v1.md`). Do not spawn `npx` or
+exec skill scripts “ahead of the plan.”
 
 ---
 

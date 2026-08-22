@@ -33,9 +33,14 @@ PR Plan (provenance). **PR-8 cancelled.** v1 ledger closed; post-v1 below.
 
 ## Post-v1 parking
 
-- WASM skill-script jail (landlock/bubblewrap)
-- Untrusted local stdio MCP in a locked-down jail (the `npx` vector)
-- Remote index federation
+Plan-of-record for the first three tracks: [`docs/post-v1.md`](docs/post-v1.md)
+(2026-08-22). Default next code: **P-Index**. Stdio jumps the queue only if a
+real `npx` origin is blocking field use. WASM waits on a `.wasm` author.
+
+- [ ] **P-Index** — pull-only JSON origin list + SHA-256 pin; off by default; never auto-allow
+- [ ] **P-Jail** — `aditus-jail` Landlock profiles (feature `jail`); compose `apexos-confine` thinking
+- [ ] **P-Stdio** — `kind=stdio_mcp`, Aditus-parented, no live `npx -y`
+- [ ] **P-WASM** — `tools/*.wasm` in wasmtime; native `*.py`/`*.sh` still never-exec
 - EE unofficial-API escape hatch (EE repo)
 - Session-scoped dynamic tools in agentd (ApexOS-RS)
 - Layer B LLM via colony model (still spend-gated)
