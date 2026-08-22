@@ -191,9 +191,13 @@ async fn route(
             let mut g = cat.lock().await;
             ops::call(&mut g, &id, &tool, arguments, &paths.secrets).await
         }
-        "aditus_allow" | "aditus_force_allow" | "aditus_writes_enable" => Err(AditusError::new(
+        "aditus_allow"
+        | "aditus_force_allow"
+        | "aditus_writes_enable"
+        | "aditus_index_add"
+        | "aditus_index_pull" => Err(AditusError::new(
             aditus::ErrorCode::CliOnly,
-            "allow/writes are CLI-only",
+            "allow/writes/index are CLI-only",
         )),
         other => Err(AditusError::new(
             aditus::ErrorCode::NotFound,

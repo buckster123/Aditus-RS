@@ -1,4 +1,5 @@
--- Aditus catalog v1. Applied when PRAGMA user_version = 0.
+-- Aditus catalog. Greenfield applies this file and sets user_version = 2.
+-- v1 databases (user_version = 1) get the indexes table via MIGRATE_2.
 
 CREATE TABLE entries (
   id                     TEXT PRIMARY KEY,
@@ -130,6 +131,23 @@ CREATE TABLE audit_events (
 );
 
 CREATE INDEX audit_events_ts ON audit_events(ts);
+
+-- P-Index: pull-only origin lists. Not an entries.kind — you cannot aditus_call these.
+CREATE TABLE indexes (
+  id               TEXT PRIMARY KEY,
+  url              TEXT NOT NULL UNIQUE,
+  document_sha256  TEXT,
+  enabled          INTEGER NOT NULL DEFAULT 1,
+  frozen           INTEGER NOT NULL DEFAULT 0,
+  frozen_at        TEXT,
+  frozen_reason    TEXT,
+  allow_http       INTEGER NOT NULL DEFAULT 0,
+  publisher        TEXT,
+  last_pulled      TEXT,
+  last_degrades    TEXT NOT NULL DEFAULT '[]',
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
 
 CREATE VIRTUAL TABLE entries_fts USING fts5(
   slug, title, description_sanitized, tags, origin_url,

@@ -37,7 +37,8 @@ Plan-of-record for the first three tracks: [`docs/post-v1.md`](docs/post-v1.md)
 (2026-08-22). Default next code: **P-Index**. Stdio jumps the queue only if a
 real `npx` origin is blocking field use. WASM waits on a `.wasm` author.
 
-- [ ] **P-Index** — pull-only JSON origin list + SHA-256 pin; off by default; never auto-allow
+- [x] **P-Index** — pull-only JSON origin list + SHA-256 pin; off by default; never auto-allow
+  — D32, CLI `index add|pull|ls`, this PR
 - [ ] **P-Jail** — `aditus-jail` Landlock profiles (feature `jail`); compose `apexos-confine` thinking
 - [ ] **P-Stdio** — `kind=stdio_mcp`, Aditus-parented, no live `npx -y`
 - [ ] **P-WASM** — `tools/*.wasm` in wasmtime; native `*.py`/`*.sh` still never-exec

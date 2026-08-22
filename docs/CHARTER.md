@@ -6,8 +6,8 @@
 >
 > Wire/API/schema: [`design.md`](design.md). Provenance: [`PRD.md`](PRD.md)
 > (locked 2026-08-21, rev 4 + OQ lock). After S0, this file + design supersede the PRD.
-> Post-v1 first three tracks: [`post-v1.md`](post-v1.md) (plan-of-record 2026-08-22;
-> does not amend D1–D31 until a slice lands).
+> Post-v1 first three tracks: [`post-v1.md`](post-v1.md) (plan-of-record 2026-08-22).
+> D32 = P-Index. D3/D9 still bind for exec/npx until those slices land.
 
 ## What this is
 
@@ -99,6 +99,8 @@ Be OmniOcular-sharp. Each line is a future-session argument already lost:
 - **D30 — Compose, don’t reimplement (2026-08-21).** Ask Prefrontal before new surfaces. Do not reimplement Occipital fetch, Cerebro memory, EE certified connectors, or agentd’s plugin supervisor. Web fetch for *ingest of a skill zip/SKILL.md over HTTP* is Aditus’s own SSRF-gated downloader, not Occipital reader-mode. *Rules out:* adding `web_fetch` to Aditus.
 
 - **D31 — OpenAPI write gate; HTTP MCP enable is the write grant (2026-08-21).** Store per-op `mutating` from the OpenAPI method (`POST|PUT|PATCH|DELETE` → true). `aditus_call` refuses mutating OpenAPI ops unless the entry has `writes_enabled=1` set by **CLI** (`aditus writes enable <id>`). MCP and HTTP API cannot set it. **HTTP MCP tools are opaque** — `kind=http_mcp` treat every `aditus_call` as potentially mutating; **enable is the write grant** (no extra flag). Seed ApexOS `"aditus_call" = "allow"` remains correct: Aditus enforces `writes_enabled` for OpenAPI and enable-as-grant for HTTP MCP. *Why:* EE `openapi_call` requires `OPENAPI_EXECUTE_WRITE=1`; without this, one approved enable arms unattended writes under suggest/yolo. *Rules out:* MCP-settable write grants; splitting `aditus_call` / `aditus_call_write` in v1.
+
+- **D32 — Remote origin index is pull-only, off by default, never auto-allow (2026-08-22).** Side table `indexes` (not `entries.kind`). Operator CLI `index add|pull|ls`. HTTPS WebPKI + SHA-256 document pin (TOFU if `--pin` omitted). Pin mismatch freezes the index and does **not** mutate origin rows. Pull enqueues scans; trust stays `discovered` until the operator `allow`s. Dropped lines do not auto-revoke. MCP cannot add or pull an index (same confused-deputy as `file://` add). No default URL in the binary. `stdio_mcp` / `file://` lines in a document are skipped. See [`post-v1.md`](post-v1.md) P-Index. *Why:* D10; supply-chain. *Rules out:* marketplace; auto-allow; Callosum gossip in this slice; live `npx` via an index.
 
 ---
 
@@ -223,6 +225,7 @@ Checkable, not vanity. Full list in the PRD; S0 does not implement them.
 - **2026-08-21 (OQ lock)** — André locked **OQ-1–7 to (a)**: bind `127.0.0.1:8797`; S8 lean HTMX non-blocking for S6; `aditus serve` not required on Pi; accept yolo residual on already-allowed HTTP MCP; Layer B skills-only in v1; `gix` only; `ADITUS_ENABLE_REQUIRES_LAYER_B=0`. D24/D25 already matched (a). Ready for Launchpad S0.
 - **2026-08-21 (S0)** — Launchpad stamp. CHARTER + design split from the locked PRD. Workspace `license = "MIT OR Apache-2.0"`. Banner job `01M0JJSB6ZA71H637PCMSGE96C`. This file + `design.md` supersede `PRD.md`.
 - **2026-08-22 (post-v1 plan)** — First three deferred tracks planned in [`post-v1.md`](post-v1.md). Does **not** amend D3/D9/D10. v1 still never-exec, never-npx, index off. Numbered D32+ appear when a slice opens.
+- **2026-08-22 (D32)** — P-Index lands: pull-only `indexes` table, SHA-256 document pin, CLI `index add|pull|ls`, MCP cannot add. Default binary still has no index URL.
 
 ---
 

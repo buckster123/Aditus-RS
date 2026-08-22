@@ -681,9 +681,11 @@ pub enum Recommendation { Safe, Caution, DoNotInstall, Incomplete }
 
 `Recommendation::Incomplete` is **ours**; SkillSpector does not emit it. Map their `SAFE|CAUTION|DO_NOT_INSTALL` when Layer B ran; otherwise `Incomplete`.
 
-### Schema (v1)
+### Schema (v1 + v2 indexes)
 
-Complete S1 migration. `user_version = 1`.
+Complete S1 migration. `user_version = 1` at S1. **v2** (P-Index, 2026-08-22) adds
+the `indexes` side table (`PRAGMA user_version = 2`). Greenfield applies the
+full `schema.sql`. v1 files migrate with `CREATE TABLE indexes`.
 
 ```sql
 CREATE TABLE entries (
@@ -809,6 +811,23 @@ CREATE TABLE audit_events (
   bytes_out  INTEGER
 );
 
+-- P-Index (user_version = 2). Not an entries.kind — aditus_call refuses these.
+CREATE TABLE indexes (
+  id               TEXT PRIMARY KEY,
+  url              TEXT NOT NULL UNIQUE,
+  document_sha256  TEXT,
+  enabled          INTEGER NOT NULL DEFAULT 1,
+  frozen           INTEGER NOT NULL DEFAULT 0,
+  frozen_at        TEXT,
+  frozen_reason    TEXT,
+  allow_http       INTEGER NOT NULL DEFAULT 0,
+  publisher        TEXT,
+  last_pulled      TEXT,
+  last_degrades    TEXT NOT NULL DEFAULT '[]',
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+);
+
 -- FTS5 content=entries (external-content). Triggers keep it in sync.
 CREATE VIRTUAL TABLE entries_fts USING fts5(
   slug, title, description_sanitized, tags, origin_url,
@@ -929,6 +948,9 @@ aditus skill export <id> --out PATH
 aditus secret set <id> --from-file PATH
 aditus serve [--bind 127.0.0.1:8797]
 aditus system-check
+aditus index add <url> [--pin sha256:…] [--allow-http]
+aditus index pull [id] [--refresh]
+aditus index ls
 ```
 
 `<src>` is an HTTPS URL **or** a filesystem path. Paths are **CLI only**, confined to the operator cwd or `ADITUS_INGEST_ROOT` (default: cwd). MCP remains URL-only.

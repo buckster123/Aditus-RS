@@ -155,5 +155,6 @@ mod tests {
         assert!(!names.iter().any(|n| n.contains("allow")));
         assert!(!names.iter().any(|n| n.contains("writes")));
         assert!(!names.iter().any(|n| *n == "aditus_force_allow"));
+        assert!(!names.iter().any(|n| n.contains("index")));
     }
 }
